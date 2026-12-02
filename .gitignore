@@ -30,6 +30,8 @@ lab1/results/smoke_test/
 *.safetensors
 *.onnx
 artifacts/
+chroma/
+lab2/chroma/
 chroma_db/
 *.sqlite3
 

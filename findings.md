@@ -1,93 +1,48 @@
-# 项目发现与决策依据（Lab 1）
+# 项目发现与决策依据（Lab 2）
 
-更新：2026-11-21。依据：[Lab Assignment 1.docx.md](Lab%20Assignment%201.docx.md) 与官方模板 [ID2223_Lab_Session_2.ipynb](lab1/notebooks/ID2223_Lab_Session_2.ipynb)。
+更新：2026-12-02。依据：[Lab Assignment 2.md](Lab%20Assignment%202.md) 与官方模板 [ID2223_Lab_Session_3.ipynb](lab2/notebooks/ID2223_Lab_Session_3.ipynb)。
 
-## 2026-11-25 原文核对与提交口径
-
-用户提供的 [Google 文档原文](https://docs.google.com/document/d/1_WypZO1CwatDjMs1Mm4kfbG2GtAOk8y6/edit) 与仓库要求副本的 Task 1-6/Challenge/Deliverables 内容一致。原文要求一份已执行 Notebook 和一份覆盖全部任务的报告；Colab 受限时允许分开 Notebook，报告仍须统一。原文没有要求将所有已有实验重新在 Colab 训练，也没有规定所有测量必须同一张卡。团队 AGENTS.md 要求成本横向比较使用一致硬件；本次保留 C 已约定的 T4 训练/Jade 推理分组和 B 自己的 T4 消融组，A 的 RTX 数字仅作独立历史记录。
-
-最终统一 Notebook 在 Colab CPU 审计并展示真实保存结果，包含完整实现的可读附录。该执行不改变历史 GPU 训练和测速来源。整合使用 `submission_summary.csv`，避免覆盖 A Notebook 使用的原始两行 `summary.csv`。
-
-## 1. 作业与 Part B 硬性要求摘录
-
-| 项目 | 作业 + Part B 补充要求 |
-| :--- | :--- |
-| 数据集与下载 | CIFAR-10（50k train / 10k test，RGB 32×32，10 类）；Part A1 提供高速镜像 `https://data.brainchip.com/dataset-mirror/cifar10/cifar-10-python.tar.gz`（md5 `c58f30108f718f92721af3b95e74349a`） |
-| 严禁事项 | **禁止使用预训练权重，禁止调用 `torchvision.models` 现成模型构造器**；必须用 `nn.Conv2d`、`nn.BatchNorm2d`、`nn.ReLU`、`nn.MaxPool2d`、`nn.Linear` 等手写 |
-| Task 1 | 样本与类别分布分析、固定 stratified train/val 划分（test 严格保留至最后）、**仅在训练集上计算归一化均值/标准差**、保存 `image_id` 便于逐图追踪、控制随机性 |
-| Task 2 | 从 Part A9 适配版起步手写 AlexNet & ResNet-18；追踪特征图形状、统计参数量、训练耗时、**已训练样本总数（number of trained samples）**、**峰值 GPU 显存**；说明相对原版改动与残差连接作用 |
-| Task 3 | 对比宽度/深度、L2 正则、以及 **无 Dropout + 2 组 Dropout 概率**；要求结合学习曲线与**确定性 `train_eval` / `val` 评估**区分欠拟合、过拟合与优化不充分 |
-| Task 4 | 区分随机训练增强与可复现评估损坏；**在验证集上开发方法，冻结后再在测试集做最终评估**；同一组评估图对比干净/损坏性能、错误模式变化、额外开销及标签歧义 |
-| Task 5 | 定量评估 + 混淆矩阵 + 类别级误差 + 正/误例可视化；生成对抗样本（明写攻击方法、扰动约束与**攻击成功定义**），区分随机损坏与定向优化扰动 |
-| Task 6 | 明确说明推理测速协议（**设备、精度、batch size、warmup + CUDA sync**），结合精度、鲁棒性与计算预算讨论训练时长/随机种子/硬件敏感性并给出选型建议 |
-| **Challenge 2（已锁定：跨图像域迁移）** | 在标签兼容的新图像域（**STL-10**）上做严格 held-out 评估；不得参与模型或增强选择；解释分布偏移、标签兼容性与预处理，分析迁移效果、失效案例与泛化边界 |
+Lab 1 历史发现已归档至 [docs/planning_archive/lab1_findings.md](docs/planning_archive/lab1_findings.md)。
 
 ---
 
-## 2. 从 `ID2223_Lab_Session_2.ipynb` 提取的关键技术起点
+## 1. 官方模板逐 Cell 拆解清单（60 Cells）
 
-### 2.1 Part A 沿用设计
-1. **划分与统计口径（A2）**：`SPLIT_SEED = 2223`，`train_test_split(..., test_size=0.1, stratify=labels)` → `45,000 train / 5,000 val`（索引升序保存）；仅用 `train_ids` 算 RGB 通道均值/标准差。
-2. **`RawImages` + 可微 `prepare_inputs`（A2 & A8）**：Dataset 返回 `(raw_tensor [0,1], target, image_id)`；归一化与可选 resize 放进 `prepare_inputs(raw, stats, size=32)`，支持逐样本配对与 `[0, 1]` 像素空间对抗梯度反传。
-3. **确定性训练评估 `train_eval`（A5 & Part B Task 3）**：无 shuffle、`eval()` 模式，消除训练过程 Dropout/权重滑动干扰。
-4. **层输出形状追踪 `trace_shapes`（A4）**与 **GPU 同步测速规范（A8）**。
-
-### 2.2 Part A9 推荐的 CIFAR-10 架构规范
-- **AlexNet（`3×32×32`，约 6.97M 参数）**：5 个 `3×3` 卷积（64 → 192 → 384 → 256 → 256）+ 3 个 `2×2` MaxPool → `Flatten(4096)` → `FC(4096→1024)+ReLU+Drop(0.5)` → `FC(1024→512)+ReLU+Drop(0.5)` → `FC(512→10)`。
-- **ResNet-18（`3×32×32`，约 11.17M 参数）**：`Conv3×3(3→64, s=1, p=1)+BN+ReLU`（去掉 7×7 与初始 MaxPool）→ 4 Stage（64 / 128 / 256 / 512，各 2 个 `BasicBlock`，后 3 Stage 首 block `stride=2` + `1×1 Conv+BN` shortcut，先加残差再 ReLU）→ `AdaptiveAvgPool2d(1)` → `Linear(512→10)`。
-
----
-
-## 3. 已锁定分工与 Challenge 2（跨图像域迁移）设计
-
-### 3.1 优化后的三人分工
-- **角色 A**：Task 1 + Task 2 + `lab1/src/` 公共底座与双基线 checkpoint。
-- **角色 B**：Task 3（容量/正则）+ 完整 Task 5（错例分析 + 对抗样本）。
-- **角色 C**：Task 4（数据增强与损坏）+ **Challenge 2（跨图像域迁移）** + Task 6 基准汇总与最终统稿。
-- **优势**：Task 3+5 聚焦模型容量/决策边界/错误诊断；Task 4+Challenge 2 聚焦鲁棒性与分布偏移；角色 B、C 拿到 A 的底座后完全并行，互不等待。
-
-### 3.2 Challenge 2：CIFAR-10 → STL-10 跨图像域迁移协议
-选用 `torchvision.datasets.STL10(split="test", download=True)` 作为严格 held-out 域外测试集（Colab 原生 `torchvision` 一行下载，无需手动传数据；原始共 8,000 张 `96×96` RGB 图像，10 类每类 800 张）。
-
-**1. 分布偏移来源（报告重点讨论）**：
-- **图像来源与构图偏移**：CIFAR-10 来自 Tiny Images（原生 32×32、主体常居满画面且较模糊）；STL-10 来自 ImageNet 高清摄影图（原生 96×96、背景更复杂、物体尺度与视角变化更大）。
-- **下采样预处理偏移**：评测时用与 `prepare_inputs` 一致的 `bilinear + antialias=True` 将 STL-10 从 `96×96` 下采样至 `32×32`，并严格复用 **CIFAR-10 训练集统计量** 归一化（不偷看目标域统计量，防止数据泄漏）。
-
-**2. 类别兼容性与精确映射（极其关键，严防标签错位！）**：
-
-| STL-10 索引 | STL-10 类名 | 映射至 CIFAR-10 索引 | CIFAR-10 类名 | 说明 |
-| :---: | :--- | :---: | :--- | :--- |
-| 0 | `airplane` | 0 | `airplane` | 共享 |
-| 1 | `bird` | 2 | `bird` | **索引不同！** |
-| 2 | `car` | 1 | `automobile` | **类名与索引均不同！** |
-| 3 | `cat` | 3 | `cat` | 共享 |
-| 4 | `deer` | 4 | `deer` | 共享 |
-| 5 | `dog` | 5 | `dog` | 共享 |
-| 6 | `horse` | 7 | `horse` | **索引不同！** |
-| 7 | `monkey` | — | *(剔除)* | CIFAR-10 无此类，从评测集中移除 |
-| 8 | `ship` | 8 | `ship` | 共享 |
-| 9 | `truck` | 9 | `truck` | 共享 |
-| — | *(无对应)* | 6 | `frog` | STL-10 无此类，仅可能作为模型误判目标 |
-
-- 过滤 `monkey` 后保留 **9 个共享类别 × 800 = 7,200 张** STL-10 测试图。
-- **双口径指标（强烈建议同时汇报）**：
-  1. **10-way 标准推理精度** + **`frog` 泄露率（预测为 `frog` 的比例）**：反映未修改模型直接部署到新域时的真实表现。
-  2. **9-way 掩码精度（屏蔽 `frog` logit 后的 argmax）**：并与模型在 **CIFAR-10 官方 test 集同 9 个共享类别（9,000 张）** 上的精度直接对比，精准量化纯域偏移造成的准确率下降（$\Delta\text{Acc}$）与逐类别退化（如 `cat`/`dog`/`bird` vs `ship`/`airplane`）。
-
-*(注：若后续想看无分辨率变化的 10 类全覆盖跨域，CINIC-10 的 ImageNet 子集可作为备选参考，但 STL-10 的 `torchvision` 原生复现性和标签兼容性讨论维度更契合 Challenge 2 要求。)*
+| Cell 范围 | 章节 | 已提供内容 | 待实现 TODO / 报告题 |
+| :---: | :--- | :--- | :--- |
+| 0–3 | 0. Setup | `pip install`、全局超参（`SEED=42`, `N_SQUAD=300`, `N_HOTPOT_POOL=500/200`, `Qwen2.5-3B-Instruct`, `vllm`, 3 embedders, reranker） | 安装后需重启 Colab Runtime |
+| 4–6 | 1. Data | `Doc`、`Question`、`load_squad`、`load_hotpot`、`CORPORA`/`EVAL_SETS`/`DOCS`、`gold_text` | 无（严禁修改采样逻辑） |
+| 7–10 | 2. Chunking (Task 1) | `chunk_paragraphs`、`sentence_spans`、`CHUNKERS` 6 组 preset、`check_chunker` 校验 | **Cell 9**：`chunk_sentences`、`chunk_fixed` |
+| 11–14 | 3. Vector DB (Task 2) | `Embedder`（含 `e5-small`/`bge-small` 前缀）、`get_embedder`、`chromadb.PersistentClient`、`Index`、smoke test | **Cell 13**：`build_index`、`dense_retrieve` |
+| 15–25 | 4. Retrieval Eval (Task 3) | `KS=(1,3,5,10,20)`、`span_hit`、`groups_hit`、`retrieval_metrics`、36 组网格循环、邻域扩展评测循环 | **Cell 19** `[REPORT 1]`；**Cell 20** `CHOSEN`；**Cell 23** `expand_with_neighbors`；**Cell 25** `[REPORT 2]` |
+| 26–30 | 5. Reader & Harness | `vLLM`/`hf` 初始化、`chat()`、`SYSTEM_QA`、`format_context`、`prompt_*`、`clean_answer`、EM/F1/lenient、`run_system`、`measure_latency`、`summarize` | 无（若修改 harness 须在报告声明） |
+| 31–41 | 6. QA Systems (Task 4) | `closed_book_system`、`rag_system`、`CrossEncoder`、`REWRITE_PROMPT`、`clean_line`、`bm25_tokenize` | **Cell 34** `dense_retriever` + 选 `K`；**Cell 35** `[REPORT 3]`；**Cell 37** `rerank` + 运行；**Cell 39** `rrf` + 查询重写运行；**Cell 41** `BM25Index` + BM25/Hybrid 运行 |
+| 42–51 | 7. Evaluation (Task 5) | `show_errors`、`oracle_retrieve` + 双数据集 oracle 运行 | **Cell 43** `measure_latency` 全部系统；**Cell 44** `[REPORT 4]`；**Cell 46** 错例检查；**Cell 47** `[REPORT 5]`；**Cell 50** Long-context ablation；**Cell 51** `[REPORT 6]` |
+| 52–57 | 8. Multi-hop (Task 6) | `FIRST_QUERY_PROMPT`、`HOP_PROMPT`、`FINAL_PROMPT`、`parse_fields`、`add_unique`、`by_qtype` | **Cell 54** `iterative_rag_system` + 运行/测速/看 trace；**Cell 56** `by_qtype` 对比；**Cell 57** `[REPORT 7]` |
+| 58–59 | 10. Final summary | `summarize()` 过滤掉含 `"ablation"` 的系统 | 补全图表并核对所有报告数值 |
 
 ---
 
-## 4. 实施前微调项（Phase 1 探针验证）
+## 2. 关键技术细节与潜在踩坑点
 
-- **优化器与学习率**：建议 `batch_size = 128`、`epochs = 30`（或 `40`）；AlexNet 无 BN 对大 lr 敏感，Phase 1 在 Colab T4 上做 3–5 epoch 短探针确认 AlexNet 与 ResNet 的最优默认 lr 并记录结果。
-
----
-
-## 5. 角色 C 实施记录（2026-11-24）
-
-- **Colab CLI 实测可用**：通过官方 `google-colab-cli` 完成 T4 smoke、5 次正式训练及 Drive 持久化。当日 GPU 配额耗尽后，经用户明确确认，不再等待或重训；保留 T4 训练记录，将统一评测迁移至 SSH Jade 的 RTX 2000 Ada，训练与推理硬件字段分别保存。
-- **同图损坏的复现关键**：每个样本使用独立 CPU generator，种子为 `2223 + image_id`；旋转、平移和高斯噪声均在 `[0,1]` raw tensor 上执行，loader `shuffle=False`。单元测试验证 workers 0/2 逐像素一致，5 份 NPZ 的 CIFAR/STL ID 顺序一致。
-- **train/evaluate 隔离**：训练阶段不迭代 test、不加载 STL；只有 5 份完整 T4 JSON/history/checkpoint 全部通过配置与权重校验后才开放 evaluate。评测只前向冻结模型，不按 test/STL 结果挑选 seed 或增强。
-- **结果解释边界**：crop+flip 明显改善旋转和平移，却使 seed-42 ResNet 的高斯噪声准确率下降 3.19 个百分点；后续受控实验应单独研究噪声增强，不能泛化为“增强提高所有鲁棒性”。损坏评测时间包含 DataLoader/CPU 变换，不是纯变换 FLOPs。
-- **产物口径**：大数组只保存到压缩 NPZ，JSON 保存 prediction 相对路径和 corruption config SHA-256；配对图按 ID 从原始数据集和固定配置重建。权重不进 Git，轻量 JSON/history/NPZ/CSV/图和已执行 Notebook 回收入库。
+1. **Colab T4 显存与 vLLM 兼容**：
+   - 官方已给出 T4 避坑参数：`VLLM_ENABLE_V1_MULTIPROCESSING=0`、`dtype="half"`、`gpu_memory_utilization=0.6`、`max_model_len=8192`。
+   - **风险**：如果先后加载了 3 个 `SentenceTransformer`（`_EMBEDDERS` 缓存都在 GPU 上）再加 `CrossEncoder` 再起 vLLM，T4 16GB 显存可能紧张。建议在 Task 3 网格跑完、建立最终 `INDEX` 后，把未选中的 embedder 从 `_EMBEDDERS` 卸载释放显存再启动 vLLM（或把不用的模型移回 CPU）。
+   - **本地开发限制**：Windows 本地无法直接安装运行 `vllm`，本地开发只做算法实现、单元测试与小规模检索验证；凡涉及 `vLLM` 的正式运行与计时统一在 **Colab T4** 执行。
+2. **官方 `summarize()` 的过滤规则（必须遵守系统命名）**：
+   - Cell 55 (`summ.loc[[i for i in summ.index if not "ablation" in i]]`) 和 Cell 59 (`"ablation" not in i`) 直接靠系统名里是否含 `"ablation"` 区分主系统与消融实验；
+   - 因此 Long-context ablation 的系统名必须包含 `ablation`（如 `squad/ablation_lc_n5_middle`），主系统名一律以 `squad/` 或 `hotpot/` 开头且不含 `ablation`。
+3. **上下文截断陷阱（`MAX_CONTEXT_CHARS = 16000`）**：
+   - `format_context` 超过 16,000 字符时会直接截断后续 chunk 并递增 `TRUNCATIONS["contexts"]`；
+   - 在 **Task 5.3 Long-context ablation** 中，如果 `n_distractors` 太大且金标放在 `end`，一旦触发截断就会把金标直接切掉导致伪掉点！设计 `n_distractors` 档位（如 `0, 2, 5, 10, 15`）时必须监控 `WARNING: ... contexts truncated`，保证位置实验在无截断区间内公平对比（或单独讨论截断现象）。
+4. **Task 2 Prefix 实证缺口**：
+   - 官方 Cell 12 的 `Embedder` 已经默认给 `e5-small` 和 `bge-small` 加了前缀，没有自带“去掉前缀”的对比代码；
+   - 但作业 Task 2 明确要求报告解释*为什么需要 `"query:"`/`"passage:"` 前缀以及漏掉会怎样*。在 Task 3 阶段顺手加跑 1 组无前缀 `e5-small`（约 10–20 秒），能让 `[REPORT 1]` 有直接实测数据支撑。
+5. **Task 3 等文本量比较与邻域扩展合并**：
+   - 作业特别强调“大 chunk 在固定 *k* 下天然 recall 更高”，因此在报告中应画出 `ctx_chars@k` vs `recall@k`（或 `all@k`）曲线，在**相近上下文长度**下比较不同分块策略与邻域扩展。
+   - `expand_with_neighbors` 合并同文档重叠区间时，注意保持原始排名优先级（按各组首次出现的最高 rank 排序），不要因为按 `doc_id` 分组打乱检索排名。
+6. **Task 6 批量多跳与同块数对比**：
+   - 题目明确要求**每一步对全部问题做一次 batched `chat()`**，否则单题串行会慢 10–50 倍；
+   - 对比基线时，若多跳设定 `n_rounds=3, k=3`（最多去重 9 个 chunk），除了对比主 `K`（如 `k=5`）外，还应对比同块数单跳 RAG（如 `k=9` 或 `k=10`）以直接回答 `[REPORT 7]`。
+7. **报告篇幅约束**：
+   - 本次报告严格限制 **[3–5] 页**（比 Lab 1 紧凑很多），因此图表要少而精（建议 3–4 张高信息密度复合图 + 紧凑汇总表），每个 `[REPORT n]` 紧扣问题直接给数字和归因。
