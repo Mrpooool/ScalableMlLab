@@ -5,10 +5,14 @@ Runs with standard-library `unittest` (no GPU, Chroma, or PyTorch required).
 
 from __future__ import annotations
 
+import ast
 import json
 import math
+import re
 import tempfile
+import time
 import unittest
+from dataclasses import dataclass
 from pathlib import Path
 
 from lab2.src.chunking import (
@@ -349,6 +353,84 @@ class TestMetricsAndIO(unittest.TestCase):
             data = json.loads(p_cfg.read_text(encoding="utf-8"))
             self.assertEqual(data["chosen"]["squad"]["embedder"], "bge-small")
             self.assertIn("environment", data)
+
+
+class TestOfficialNotebookRoleACells(unittest.TestCase):
+    """Verify AST and Role A cell implementations directly inside ID2223_Lab_Session_3.ipynb."""
+
+    def test_notebook_ast_and_role_a_cells_execute(self):
+        nb_path = Path(__file__).resolve().parents[1] / "notebooks" / "ID2223_Lab_Session_3.ipynb"
+        nb = json.loads(nb_path.read_text(encoding="utf-8"))
+
+        for idx, cell in enumerate(nb["cells"]):
+            if cell["cell_type"] == "code":
+                src = "".join(line for line in cell["source"] if not line.lstrip().startswith("!"))
+                ast.parse(src, filename=f"ID2223_Lab_Session_3.ipynb::cell_{idx}")
+
+        @dataclass
+        class NbIndex:
+            name: str
+            collection: object
+            chunks: list
+            by_id: dict
+            embedder: object
+            docs: dict
+            build_seconds: float = 0.0
+
+        ns = {
+            "re": re,
+            "time": time,
+            "Index": NbIndex,
+            "chroma": FakeChromaClient(),
+        }
+        for cell_idx in (8, 9, 13, 24):
+            exec(compile("".join(nb["cells"][cell_idx]["source"]), f"cell_{cell_idx}", "exec"), ns)
+
+        sample = (
+            "Isaac Newton was an English physicist. He was born in 1643. "
+            "He wrote Principia. He discovered gravity.\n\n"
+            "Sweden is in Northern Europe. Stockholm is its capital! "
+            + ("A" * 400)
+            + " end."
+        )
+        for fn in (
+            ns["chunk_paragraphs"],
+            lambda t: ns["chunk_sentences"](t, 1, 0),
+            lambda t: ns["chunk_sentences"](t, 3, 1),
+            lambda t: ns["chunk_fixed"](t, 300, 50),
+            lambda t: ns["chunk_fixed"](t, 1000, 0),
+            lambda t: ns["chunk_fixed"](t, 1000, 200),
+        ):
+            check_chunker(fn, sample)
+
+        docs = [
+            Doc("d0", "Isaac Newton", "Newton studied gravity.\n\nPrincipia.\n\nCambridge.\n\nLondon."),
+            Doc("d1", "Sweden", "Stockholm is the capital of Sweden.\n\nMoscow university."),
+        ]
+        emb = FakeEmbedder()
+        idx_obj = ns["build_index"]("nb-test", docs, ns["chunk_paragraphs"], emb, add_title=True, batch_size=2)
+        self.assertEqual(len(idx_obj.chunks), 6)
+        self.assertTrue(emb.doc_inputs[0].startswith("Isaac Newton\n"))
+        self.assertEqual(idx_obj.chunks[0]["text"], "Newton studied gravity.")
+
+        hits = ns["dense_retrieve"](idx_obj, ["Who studied gravity?", "Capital of Sweden?"], k=2)
+        self.assertEqual(hits[0][0]["id"], "d0::0")
+        self.assertEqual(hits[1][0]["id"], "d1::0")
+
+        exp = ns["expand_with_neighbors"](
+            idx_obj,
+            [
+                dict(idx_obj.by_id["d0::0"], score=0.95),
+                dict(idx_obj.by_id["d1::0"], score=0.90),
+                dict(idx_obj.by_id["d0::2"], score=0.80),
+            ],
+            window=1,
+        )
+        self.assertEqual(len(exp), 2)
+        self.assertEqual(exp[0]["doc_id"], "d0")
+        self.assertEqual(exp[0]["text"], docs[0].text)
+        self.assertEqual(exp[1]["doc_id"], "d1")
+        self.assertEqual(exp[1]["text"], docs[1].text)
 
 
 if __name__ == "__main__":

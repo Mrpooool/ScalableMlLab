@@ -26,18 +26,18 @@
 ### Phase 1：底座开发、单元测试与 Colab T4 Smoke Test（角色 A 牵头，全员配合）
 **Status:** `in_progress`（本地代码、单测与 Colab 实验本已完成；待 push 后在 Colab T4 实测）
 
-- [x] 实现 `lab2/src/chunking.py`（Task 1：`chunk_sentences`、`chunk_fixed`），全部 6 种 preset 通过官方 `check_chunker` 与本地单元测试 `lab2/tests/test_role_a.py`（8/8 通过）。
-- [x] 实现 `lab2/src/data.py`、`lab2/src/indexing.py`（Task 2–3：`build_index`、`dense_retrieve`、`expand_with_neighbors`）、`lab2/src/metrics.py`、`lab2/src/io_utils.py`，以及开箱即用的 Colab 实验本 `lab2/notebooks/role_a_retrieval.ipynb`（21 cells，AST 校验通过）。
-- [ ] 在 **Colab T4** 上运行 `lab2/notebooks/role_a_retrieval.ipynb`，验证依赖安装 + 重启 + Chroma 建库检索 + `vLLM (Qwen2.5-3B-Instruct, dtype="half", gpu_memory_utilization=0.6)` 与 Embedding/Reranker 共存无 OOM。
+- [x] 实现 `lab2/src/chunking.py`（Task 1：`chunk_sentences`、`chunk_fixed`），全部 6 种 preset 通过官方 `check_chunker` 与本地单元测试 `lab2/tests/test_role_a.py`。
+- [x] 将角色 A 的 Task 1–3 全部 TODO（`chunk_sentences`、`chunk_fixed`、`build_index`、`dense_retrieve`、`CHOSEN`、`expand_with_neighbors` + Prefix 消融 + 绘图/导出/显存清理）直接写入官方模板 [ID2223_Lab_Session_3.ipynb](lab2/notebooks/ID2223_Lab_Session_3.ipynb)，并通过 Notebook 单元格 AST 与实跑单测（9/9 通过）。
+- [ ] 在 **Colab T4** 上直接上传运行 [ID2223_Lab_Session_3.ipynb](lab2/notebooks/ID2223_Lab_Session_3.ipynb) 的 Section 0–5，完成 Task 1–3 实测与 vLLM 共存验证。
 
 ### Phase 2：检索网格、Prefix 消融与邻域扩展（角色 A：Task 1–3）
-**Status:** `not_started`
+**Status:** `complete`（Colab Tesla T4 实测完成，配置已冻结并交接给 B/C）
 
-- [ ] 在 SQuAD 与 HotpotQA 上跑通 6 chunker × 3 embedder（36 组）检索网格，产出 `lab2/results/retrieval_grid.csv`。
-- [ ] 补跑 **Prefix 消融**（`e5-small` 有/无 `query:`/`passage:` 前缀，可选 `bge-small`），产出 `lab2/results/prefix_ablation.csv`。
-- [ ] 选定并冻结 `CHOSEN` 配置写入 `lab2/configs/chosen_retrieval.json`（交接给角色 B/C）。
-- [ ] 跑通 `k ∈ {1,2,3,5,10,20} × window ∈ {0,1,2}` 邻域扩展评测，产出 `lab2/results/k_neighbor_grid.csv` 与等上下文预算对比图。
-- [ ] 完成 `[REPORT 1]` 与 `[REPORT 2]` 初稿（写入 `lab2/docs/role_a_notes.md`）。
+- [x] 在 SQuAD 与 HotpotQA 上跑通 6 chunker × 3 embedder（36 组）检索网格，产出 [lab2/results/retrieval_grid.csv](lab2/results/retrieval_grid.csv)（`e5-small` 双数据集领先：SQuAD `sent3_ov1` `recall@5=0.910`/`MRR=0.818`；HotpotQA `char1000_ov0` `all@5=0.765`/`MRR=0.958`）。
+- [x] 补跑 **Prefix 消融**（`e5-small` & `bge-small` 有/无前缀），产出 [lab2/results/prefix_ablation.csv](lab2/results/prefix_ablation.csv)（HotpotQA 漏前缀掉点：`-2.5 pp all@5` / `-1.0 pp MRR`；SQuAD 小语料因高字面重叠略升 `+0.7~2.6 pp`）。
+- [x] 选定并冻结 `CHOSEN` 配置写入 [lab2/configs/chosen_retrieval.json](lab2/configs/chosen_retrieval.json) 并固化进 `ID2223_Lab_Session_3.ipynb` Cell 21（SQuAD: `sent3_ov1 + e5-small`；HotpotQA: `char1000_ov0 + e5-small`）。
+- [x] 跑通 `k ∈ {1,2,3,5,10,20} × window ∈ {0,1,2}` 邻域扩展评测，产出 [lab2/results/k_neighbor_grid.csv](lab2/results/k_neighbor_grid.csv) 与无重叠报告图 [t3_context_budget_tradeoff.png](lab2/results/figures/t3_context_budget_tradeoff.png)、[t3_k_neighbor_tradeoff.png](lab2/results/figures/t3_k_neighbor_tradeoff.png)。
+- [x] 完成 `[REPORT 1]` 与 `[REPORT 2]` 英文初稿（已写入 [lab2/docs/role_a_notes.md](lab2/docs/role_a_notes.md) 并同步填入 `ID2223_Lab_Session_3.ipynb` Cell 20 & Cell 27）。
 
 ### Phase 3：并行 QA 系统、消融与多跳开发（角色 B & 角色 C 并行）
 **Status:** `not_started`
