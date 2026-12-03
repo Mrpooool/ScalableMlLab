@@ -1,0 +1,9 @@
+system,qtype,n,acc,f1,ret_all,n_ctx
+hotpot/iterative_r2_k3,bridge,170,0.4471,0.5371,0.7647,4.2706
+hotpot/iterative_r2_k3,comparison,30,0.6,0.6389,0.9,4.5667
+hotpot/iterative_r3_k3,bridge,170,0.4353,0.5496,0.8118,4.8471
+hotpot/iterative_r3_k3,comparison,30,0.6,0.6333,0.9333,5.0667
+hotpot/dense_k4,bridge,170,0.3882,0.5168,0.6647,4.0
+hotpot/dense_k4,comparison,30,0.6,0.5833,0.9667,4.0
+hotpot/dense_k5,bridge,170,0.3824,0.4982,0.7294,5.0
+hotpot/dense_k5,comparison,30,0.5667,0.5667,0.9667,5.0
