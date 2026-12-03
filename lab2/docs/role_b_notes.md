@@ -2,6 +2,7 @@
 - **Hardware and reader** — Google Colab Tesla T4, vLLM, Qwen2.5-3B-Instruct, seed 42.
 - **Fixed evaluation sample** — 300 SQuAD v1.1 questions and 200 HotpotQA distractor questions (170 bridge, 30 comparison).
 - **Frozen indexes** — SQuAD sent3_ov1 + e5-small. HotpotQA char1000_ov0 + e5-small.
+- **Notebook** — [Task 4 and Task 6 code and measured outputs](../notebooks/ID2223_Lab_Session_3.ipynb). The B run rebuilt the frozen indexes.
 - **Result files** — [Task 4 system summary](../results/role_b_task4_summary.csv), [Task 6 system summary](../results/role_b_task6_summary.csv), [question-type breakdown](../results/by_qtype.csv), [trace examples](../results/multihop_traces.json), [query rewrites](../results/query_rewrites.csv), and [run metadata](../results/role_b_run.json).
 
 ## 1. Key Numbers Summary
@@ -48,11 +49,13 @@ Cross-encoder reranking helped SQuAD most. It added 1.61 points of F1 and 4.34 p
 
 On HotpotQA, hybrid was the highest-F1 enhancement and reached the highest lenient accuracy in Task 4. Its accuracy gain was 0.50 points relative to dense k=10, with F1 0.71 points lower and median latency 278 ms higher. Reranking slightly increased all-gold coverage to 87.00% while F1 fell to 47.83%. Retrieving both labeled passages alone does not establish that the reader used them correctly.
 
+SQuAD reranking used 0.0265 GPU-hours on the evaluation sample versus 0.0235 for dense, or 0.933 versus 0.827 GPU-hours extrapolated to the full dev set. The F1 gain may justify that extra work when answer quality matters. For HotpotQA, dense k=10 is a reasonable default when F1 and latency matter most. Its 25.93% lenient accuracy when all-gold retrieval missed shows that some questions can be answered from partial evidence or model knowledge. The metric alone cannot separate those explanations.
+
 ### [REPORT 7] Does iterative retrieval help?
 
 Both iterative variants improved overall lenient accuracy by 5.0 points over their matched dense controls. The two-round variant improved all-gold coverage by 7.5 points and the three-round variant by 6.5 points. The two-round run used 4.32 visible chunks on average against 4.00 for its control. The three-round run used 4.88 against 5.00.
 
-Bridge questions accounted for the clearest retrieval gains. All-gold coverage improved by 10.00 points in two rounds and 8.24 points in three. On the 30 comparison questions, all-gold coverage fell by 6.67 and 3.34 points, respectively. Relative to their own controls, median latency rose to 4.16 s from 0.44 s and to 7.27 s from 0.37 s. Tokens per question rose from 571 to 1,303 and from 706 to 1,990.
+Bridge questions accounted for the clearest retrieval gains. All-gold coverage improved by 10.00 points in two rounds and 8.24 points in three. The corresponding bridge answer gains were 5.88 and 5.29 points. On the 30 comparison questions, all-gold coverage fell by 6.67 and 3.33 points. Comparison accuracy stayed flat in two rounds and rose by 3.33 points in three. Relative to their own controls, median latency rose to 4.16 s from 0.44 s and to 7.27 s from 0.37 s. Tokens per question rose from 571 to 1,303 and from 706 to 1,990.
 
 Success — For the American Beauty question, round 1 found the 1999 film and covered one evidence group. The second query focused on the cast and retrieved American Beauty (soundtrack), completing both evidence groups. The final answer was Kevin Spacey.
 
