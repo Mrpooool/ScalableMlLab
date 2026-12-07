@@ -1,0 +1,32 @@
+{
+  "device_name": "Tesla T4",
+  "llm_backend": "vllm",
+  "llm_model": "Qwen/Qwen2.5-3B-Instruct",
+  "seed": 42,
+  "git_commit": null,
+  "base_commit": "339b3a8043181640328a74296ca829cc496f8cfb",
+  "time_utc": "2026-12-07T02:40:56.566026+00:00",
+  "smoke": false,
+  "sample_sizes": {
+    "squad": 300,
+    "hotpot": 200
+  },
+  "chosen_retrieval": {
+    "squad": {
+      "chunker": "sent3_ov1",
+      "embedder": "e5-small"
+    },
+    "hotpot": {
+      "chunker": "char1000_ov0",
+      "embedder": "e5-small"
+    }
+  },
+  "dense_k": {
+    "squad": 5,
+    "hotpot": 10
+  },
+  "task6_baselines": {
+    "hotpot/iterative_r2_k3": "hotpot/dense_k4",
+    "hotpot/iterative_r3_k3": "hotpot/dense_k5"
+  }
+}

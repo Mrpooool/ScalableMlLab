@@ -16,6 +16,7 @@
 - **验证边界**：本地环境无 torch/chromadb/vllm，仅跑单元测试；所有报告数值均来自上述 T4 实测产物。
 - **报告**：[lab2/docs/lab2_report.md](lab2/docs/lab2_report.md)（英文，1,726 词正文 + 10 表 + 1 图，覆盖 `[REPORT 1]`–`[REPORT 7]`）；角色 C 笔记见 [lab2/docs/role_c_notes.md](lab2/docs/role_c_notes.md)。
 - **验证**：`pytest lab2/tests -q` → 28 passed, 24 subtests passed；`git diff --check` clean；`lab2/notebooks/lab2_submission.ipynb` 为 T4 端到端执行版（0 报错）。
+- **打包**：`python lab2/scripts/package_submission.py` 生成 [submissions/ID2223_Lab2_Huang_Li_Chen/](submissions/ID2223_Lab2_Huang_Li_Chen/)（执行版 Notebook + 5 页报告 PDF/TeX + `lab2/{configs,docs,results,src,tests,scripts}` + README，3.8 MB），脚本内断言 Notebook 0 error output、0 未执行单元、报告 3–5 页。
 
 ## 2026-12-02：Phase 2 完成 — 角色 A 在 Colab Tesla T4 实测 Tasks 1–3、冻结配置与初稿
 

@@ -1,0 +1,341 @@
+\documentclass[10pt,a4paper]{article}
+\usepackage[margin=1.5cm,top=1.6cm,bottom=1.5cm]{geometry}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage{microtype}
+\usepackage{amsmath}
+\usepackage{xcolor}
+\definecolor{kthblue}{HTML}{004791}
+\definecolor{mutedgray}{HTML}{4A5568}
+\usepackage[hyphens]{url}
+\usepackage{booktabs}
+\usepackage{tabularx}
+\usepackage{array}
+\usepackage{float}
+\usepackage{enumitem}
+\usepackage{graphicx}
+\usepackage{fancyhdr}
+\usepackage{parskip}
+\usepackage{hyperref}
+
+\hypersetup{
+    colorlinks=true,
+    linkcolor=kthblue,
+    urlcolor=kthblue,
+    citecolor=kthblue,
+    pdftitle={Lab 2: Retrieval-Augmented Generation for (Multi-hop) Question Answering},
+    pdfauthor={Muyang Huang, Xinyang Li, Jiahui Chen},
+}
+
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{3pt}
+\setlength{\tabcolsep}{4.5pt}
+\renewcommand{\arraystretch}{1.04}
+\emergencystretch=2.5em
+
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[L]{\footnotesize\color{mutedgray} ID2223 Scalable Machine Learning \textbar{} Lab 2 Report}
+\fancyhead[R]{\footnotesize\color{mutedgray} Muyang Huang, Xinyang Li, Jiahui Chen}
+\fancyfoot[C]{\footnotesize \thepage}
+\renewcommand{\headrulewidth}{0.4pt}
+\setlength{\headheight}{13pt}
+
+\setlist[itemize]{leftmargin=1.3em, itemsep=2pt, topsep=2pt, parsep=0pt}
+
+\makeatletter
+\renewcommand\section{\@startsection{section}{1}{\z@}{-8pt plus -2pt minus -2pt}{3pt plus 1pt}{\normalfont\large\bfseries\color{kthblue}}}
+\renewcommand\subsection{\@startsection{subsection}{2}{\z@}{-6pt plus -1pt minus -1pt}{2pt plus 1pt}{\normalfont\normalsize\bfseries}}
+\makeatother
+
+% PDF-safe italic variable for section titles (hyperref bookmarks reject math).
+\newcommand{\var}[1]{\textit{#1}}
+% Small print used for the provenance line under a table.
+\newcommand{\srcline}[1]{\par\vspace{2pt}\noindent\parbox{\linewidth}{\scriptsize\itshape\color{mutedgray}#1}}
+
+\begin{document}
+\thispagestyle{plain}
+
+\begin{center}
+{\LARGE\bfseries\color{kthblue} Retrieval-Augmented Generation for (Multi-hop) Question Answering}\\[6pt]
+{\normalsize\bfseries Muyang Huang,\quad Xinyang Li,\quad Jiahui Chen}\\[2pt]
+{\small\color{mutedgray} ID2223 Scalable Machine Learning and Deep Learning \textbar{} Lab Assignment 2 (Tasks 1--6 and Report Questions 1--7)}
+\end{center}
+\vspace{2pt}
+\hrule height 0.8pt
+\vspace{6pt}
+
+\section*{0. Setup}
+
+Google Colab, one Tesla T4 (16 GB, FP16), with vLLM serving Qwen2.5-3B-Instruct (\texttt{temperature = 0}, \texttt{seed = 42}, \texttt{max\_model\_len = 8192}, \texttt{MAX\_CONTEXT\_CHARS = 16000}). SQuAD v1.1 dev: 300 questions over 48 articles. HotpotQA distractor dev: 200 questions (170 bridge / 30 comparison) over $\approx$5,000 paragraphs from a 500-question pool. We report EM, token F1, lenient accuracy (normalised gold inside the prediction) and retrieval recall@k / all@k / MRR. Cost is tokens per question and GPU-hours, measured and extrapolated to the full dev sets (10,570 / 7,405). Frozen indexes: SQuAD \texttt{sent3\_ov1 + e5-small}, HotpotQA \texttt{char1000\_ov0 + e5-small}. \texttt{measure\_latency} answers $n = 20$ questions per system, one at a time, and the p50/p95 columns below cover those 20 runs.
+
+\textbf{Harness changes.} \texttt{run\_system} scores the \textit{visible} context via \texttt{context\_prefix} and records \texttt{truncated\_contexts}; \texttt{summarize} gained \texttt{ctx chunks} and \texttt{truncated contexts}; \texttt{format\_context} was refactored around \texttt{context\_prefix}; \texttt{by\_qtype} gained \texttt{f1} and \texttt{n\_ctx}. Metric definitions and all prompts are unchanged. The notebook's vLLM cell asks for a runtime restart after the install; the recorded run did not need one.
+
+\textbf{Task-3 CSVs.} \texttt{retrieval\_grid.csv}, \texttt{prefix\_ablation.csv} and \texttt{k\_neighbor\_grid.csv} hold the values the executed notebook printed, at that precision: 3 decimals for the grid and the $k\times$window pivot, 4 for the prefix table (\texttt{lab2/scripts/regenerate\_task3\_csvs.py}). The columns the notebook does not print (\texttt{recall@1/3/10/20}, \texttt{all@1/3/10/20}, \texttt{ctx\_chars@5} in \texttt{prefix\_ablation.csv}; the HotpotQA \texttt{recall} column of \texttt{k\_neighbor\_grid.csv}) come from the earlier export of the same code and agree with the \texttt{ret recall} column of \texttt{systems\_summary.csv} from this run.
+
+\section{Task 1: Chunk boundaries and the role of overlap}
+\label{sec:task1}
+
+Three boundary failure modes: an entity mention split from its attribute, a coreference chain broken (``He'' without antecedent), and an answer span cut so neither neighbour matches the query. Fixed character windows ignore sentence structure and are the most exposed. Overlap repeats the boundary region, so a straddling fact survives in at least one chunk, and \texttt{sent3\_ov1} does the same at a sentence boundary. Overlap is worth +1.4 to +2.7 pp recall@5 on SQuAD for every embedder and nothing on HotpotQA: under \texttt{char1000\_ov0} the 4,955 HotpotQA documents yield only 5,370 chunks, so 92 \% of documents are a single chunk and the overlapping variant adds nothing.
+
+\section{[REPORT 1] Chunking, embedding model, prefixes, and \texttt{all@k} on HotpotQA}
+
+\textbf{(a) Chunk size at fixed $k$ and at fixed budget.} On SQuAD at $k$=5, \texttt{char1000\_ov0} retrieves 4,936 chars for 0.870 recall@5, while \texttt{sent3\_ov1} reaches 0.913 with 2,427 chars and \texttt{sent1} 0.900 with 859: 1,000-char windows span unrelated paragraphs and dilute the embedding. HotpotQA inverts this, because its documents are cohesive $\approx$500-char paragraphs, so finer chunkers fragment context (\texttt{sent1} 0.655, \texttt{char300\_ov50} 0.730 all@5 vs 0.765 at paragraph scale). \textbf{(b) Overlap} helps on multi-paragraph SQuAD and not on HotpotQA (\S\ref{sec:task1}).
+
+\textbf{(c) Embedding models, cost, prefixes.} \texttt{e5-small} wins on both datasets, \texttt{bge-small} is close and \texttt{minilm} is far behind on the larger corpus. The cost is a one-time T4 index build of a few tens of seconds, about 1.0 to 1.9 ms per question at query time. E5 and BGE use asymmetric prefixes: E5 prefixes the query with \texttt{query:} and the passage with \texttt{passage:}, BGE prefixes only the query with \textit{``Represent this sentence for searching relevant passages: ''}. Leaving them out puts the query in the wrong region of the embedding space, so HotpotQA loses $-2.5$ pp all@5 and $-1.0$ pp MRR (\texttt{e5-small} 0.765/0.958 $\to$ 0.740/0.948), \texttt{bge-small} loses $-1.2$ pp MRR (0.949 $\to$ 0.937), and the small 48-article SQuAD pool barely moves (+0.7 to +2.3 pp).
+
+\textbf{(d) Why \texttt{all@k} $\ll$ \texttt{recall@k} on HotpotQA.} Each question needs two supporting paragraphs, so \texttt{all@1 = 0} by construction and \texttt{recall@k} gives 0.5 for one hit. With \texttt{e5-small + char1000\_ov0}, MRR = 0.958, so the first paragraph is almost always rank 1, yet all@3 = 0.630 against recall@3 = 0.815 and all@5 = 0.765 against recall@5 = 0.882. The missing half is the \textit{bridge} paragraph, which only becomes identifiable after reading the first.
+
+\begin{table}[H]
+\centering
+\caption{Retrieval comparison per dataset: best chunker and embedder with recall@5, all@5, MRR, retrieved characters at $k=5$ and index build time.}
+\label{tab:retgrid}
+\footnotesize
+\begin{tabular}{@{}lllcrrrcr@{}}
+\toprule
+\textbf{Dataset} & \textbf{Embedder} & \textbf{Best chunker} & \textbf{recall@5} & \textbf{all@5} & \textbf{MRR} & \textbf{ctx chars@5} & \textbf{build s} \\
+\midrule
+SQuAD & minilm & paragraph & 0.847 & 0.847 & 0.725 & 3,770 & 7.6 \\
+SQuAD & bge-small & \texttt{sent3\_ov1} & 0.877 & 0.877 & 0.764 & 2,405 & 22.4 \\
+SQuAD & \textbf{e5-small} & \textbf{\texttt{sent3\_ov1}} & \textbf{0.913} & \textbf{0.913} & \textbf{0.819} & 2,427 & 22.2 \\
+HotpotQA & minilm & paragraph & 0.745 & 0.515 & 0.901 & 2,395 & 16.5 \\
+HotpotQA & bge-small & paragraph & 0.878 & 0.760 & 0.949 & 2,456 & 24.9 \\
+HotpotQA & \textbf{e5-small} & \textbf{\texttt{char1000\_ov0}} & \textbf{0.882} & \textbf{0.765} & \textbf{0.958} & 2,322 & 25.4 \\
+\bottomrule
+\end{tabular}
+\srcline{Sources: \texttt{retrieval\_grid.csv}, \texttt{prefix\_ablation.csv}.}
+\end{table}
+
+\section{[REPORT 2] Choice of \var{k} with and without neighbour expansion}
+
+On SQuAD, raising $k$ with \texttt{window = 0} beats expansion at equal context. $k$=5/w=0 gives 91.3 \% all-gold in 2,428 chars, against 90.0 \% in 2,611 for $k$=3/w=1; $k$=10/w=0 reaches 94.7 \% in 4,885, against 92.3 \% in 4,179 for $k$=5/w=1 and 92.3 \% in 5,986 for w=2. \texttt{sent3\_ov1} chunks already carry three overlapping sentences, so widening a hit adds fewer facts per character than fetching another top-ranked chunk. On HotpotQA expansion gives +0.000 all-gold at every $k$ for $\leq$3 \% more characters, since 92 \% of documents are a single chunk. We use $k$=5 on SQuAD, $k$=10 on HotpotQA and \texttt{window = 0}.
+
+\begin{table}[H]
+\centering
+\caption{Neighbour expansion sweep: all-gold share (in \%) and retrieved context characters for $k \in \{3,5,10\}$ and window $w \in \{0,1,2\}$.}
+\label{tab:kgrid}
+\footnotesize
+\begin{tabular}{@{}lcrrr@{}}
+\toprule
+\textbf{Dataset} & \textbf{k} & \textbf{w=0} & \textbf{w=1} & \textbf{w=2} \\
+\midrule
+SQuAD & 3 & 89.0/1,447 & 90.0/2,611 & 90.3/3,818 \\
+SQuAD & 5 & \textbf{91.3/2,428} & 92.3/4,179 & 92.3/5,986 \\
+SQuAD & 10 & 94.7/4,885 & 95.0/7,846 & 95.3/10,996 \\
+HotpotQA & 3 & 63.0/1,307 & 63.0/1,322 & 63.0/1,322 \\
+HotpotQA & 5 & 76.5/2,321 & 76.5/2,369 & 76.5/2,371 \\
+HotpotQA & 10 & 86.5/4,993 & 86.5/5,106 & 86.5/5,109 \\
+\bottomrule
+\end{tabular}
+\srcline{All-gold \% / ctx chars; HotpotQA $k$=20 reaches 91.0 \% at 10,457 chars. Sources: \texttt{k\_neighbor\_grid.csv}.}
+\end{table}
+
+\section{[REPORT 3] The dense QA sweep and the QA-side choice of \var{k}}
+
+On SQuAD F1 peaks at $k$=5 and falls at $k$=10 even though all-gold keeps rising, so more context does hurt here: the extra evidence is real but the reader cannot exploit it. On HotpotQA F1 and accuracy keep rising to $k$=10, because the second paragraph is genuinely needed. We pick the $k$ with the highest F1, breaking ties by lenient accuracy and then by smaller $k$, which gives $k$=5 on SQuAD and $k$=10 on HotpotQA. SQuAD $k$=3 (71.74 \% F1, 290 ms) is the cheap fallback.
+
+\begin{table}[H]
+\centering
+\caption{Dense QA sweep over $k$ on both datasets: answer quality against retrieval quality, context size and median latency.}
+\label{tab:qasweep}
+\footnotesize
+\begin{tabular}{@{}lrrrrr@{}}
+\toprule
+\textbf{System} & \textbf{F1 \%} & \textbf{Acc \%} & \textbf{all-gold \%} & \textbf{ctx chars} & \textbf{p50 ms} \\
+\midrule
+squad/dense\_k1 & 65.13 & 60.67 & 75.00 & 479 & 252 \\
+squad/dense\_k3 & 71.74 & 67.67 & 89.00 & 1,447 & 290 \\
+squad/dense\_k5 & \textbf{72.00} & \textbf{68.33} & 91.33 & 2,428 & 334 \\
+squad/dense\_k10 & 71.38 & 66.00 & 94.67 & 4,885 & 586 \\
+hotpot/dense\_k1 & 33.50 & 25.50 & 0.00 & 410 & 253 \\
+hotpot/dense\_k3 & 50.66 & 40.50 & 63.00 & 1,307 & 308 \\
+hotpot/dense\_k5 & 50.85 & 41.00 & 76.50 & 2,321 & 363 \\
+hotpot/dense\_k10 & \textbf{51.44} & \textbf{41.00} & 86.50 & 4,993 & 666 \\
+\bottomrule
+\end{tabular}
+\srcline{Sources: \texttt{role\_b\_task4\_summary.csv}.}
+\end{table}
+
+\section{[REPORT 4] Numerical results, which improvement helps, and what it costs}
+
+\textbf{Which improvement helps most?} On SQuAD it is cross-encoder re-ranking (25 $\to$ 5), which adds +1.39 pp F1, +4.67 pp all-gold and +1.00 pp accuracy over dense $k$=5 for +132 ms, because it promotes the passage that literally contains the extractive answer. BM25 (69.63 \% F1) and rewriting (70.32 \% F1) score below plain dense, since a rewrite's surface form sits further from the answer string than the question does. On HotpotQA it is hybrid BM25+dense (RRF), which edges dense $k$=10 on F1 and adds +1.50 pp accuracy for +270 ms and $-2.50$ pp all-gold. The bridge paragraph shares few words with the question, where dense retrieval is weak, but lexical overlap with the first hop's entities lets BM25 fuse the two.
+
+\textbf{\texttt{Acc | miss} and parametric knowledge.} Accuracy without full evidence is 11.54 \% for SQuAD dense $k$=5 and 25.93 \% for HotpotQA dense $k$=10, but 33.33 \% for re-ranked SQuAD and 21.88 \% for hybrid HotpotQA. A 3B model answers a quarter of the multi-hop questions without full evidence, from pretraining or from partial context, and only $\approx$11 \% of SQuAD questions, whose single-hop facts about 48 articles are not in its memory. Re-ranked SQuAD is higher because re-ranking changed \textit{which} questions miss (12 instead of 26).
+
+\textbf{Is it worth the cost?} Re-ranking buys +1.39 pp F1 for +40 \% latency (334 $\to$ 466 ms), no extra LLM tokens (645 $\to$ 637; the extra work is the cross-encoder) and 0.814 $\to$ 0.922 GPU-h on the full dev set. Hybrid buys +1.50 pp accuracy for +41 \% latency (666 $\to$ 936 ms) and 1.792 $\to$ 1.875 GPU-h. That is about 1.4 pp F1 and 1.5 pp accuracy for 40 \% more latency, so dense $k$=5 / $k$=10 stays the default.
+
+\begin{table}[H]
+\centering
+\caption{Final results for every system on both datasets: answer quality, retrieval quality, accuracy on missed evidence, and cost (tokens per question, median latency, GPU-hours extrapolated to the full dev set).}
+\label{tab:systems}
+\footnotesize
+\begin{tabular}{@{}lrrrrrrr@{}}
+\toprule
+\textbf{System} & \textbf{F1 \%} & \textbf{Acc \%} & \textbf{all-gold \%} & \textbf{Acc\textbar{}miss \%} & \textbf{tokens/q} & \textbf{p50 ms} & \textbf{GPU-h (full dev)} \\
+\midrule
+squad/closed\_book & 15.44 & 10.67 & --- & --- & 65.8 & 216 & 0.067 \\
+squad/dense\_k5 & 72.00 & 68.33 & 91.33 & 11.54 & 645.0 & 334 & 0.814 \\
+squad/\textbf{rerank\_n25\_k5} & \textbf{73.39} & \textbf{69.33} & \textbf{96.00} & 33.33 & 637.0 & 466 & 0.922 \\
+squad/rewrite\_k5 & 70.32 & 65.33 & 86.67 & 17.50 & 714.3 & 731 & 0.883 \\
+squad/bm25\_k5 & 69.63 & 65.33 & 86.33 & 17.07 & 626.6 & 416 & 0.830 \\
+squad/hybrid\_k5 & 72.33 & 68.33 & 93.00 & 33.33 & 636.3 & 364 & 0.858 \\
+squad/oracle & 79.49 & 74.00 & 100* & --- & 253.8 & 257 & 0.224 \\
+hotpot/closed\_book & 19.72 & 15.50 & --- & --- & 73.6 & 205 & 0.053 \\
+hotpot/dense\_k10 & 51.44 & 41.00 & 86.50 & 25.93 & 1,403.7 & 666 & 1.792 \\
+hotpot/rerank\_n25\_k10 & 47.83 & 38.00 & 87.00 & 23.08 & 1,403.9 & 965 & 1.890 \\
+hotpot/rewrite\_k10 & 49.79 & 39.00 & 82.50 & 20.00 & 1,538.9 & 1,532 & 1.946 \\
+hotpot/bm25\_k10 & 44.41 & 34.50 & 72.50 & 16.36 & 1,426.5 & 979 & 1.888 \\
+hotpot/hybrid\_k10 & \textbf{51.48} & \textbf{42.50} & 84.00 & 21.88 & 1,414.1 & 936 & 1.875 \\
+hotpot/oracle & 70.75 & 61.00 & 100* & --- & 315.4 & 285 & 0.249 \\
+\bottomrule
+\end{tabular}
+\srcline{*The oracle context is the gold evidence by construction: all-gold 100 \%, no \texttt{Acc | miss} stratum. The Task-6 control \texttt{hotpot/dense\_k4} is missing from this table because the export cell runs before the Task-6 cells: it is only in \texttt{role\_b\_task6\_summary.csv} (\S\ref{sec:task6}). Sources: \texttt{systems\_summary.csv}, \texttt{role\_b\_run.json}.}
+\end{table}
+
+\section{[REPORT 5] Error analysis and estimated error shares}
+
+\textbf{Rule.} Applied in order to every wrong answer of the best system per dataset (\texttt{squad/rerank\_n25\_k5}, \texttt{hotpot/hybrid\_k10}): \texttt{F1} $\geq 0.5$ but not leniently correct gives an evaluation artefact; \texttt{ret all-gold = 0} gives a retrieval error; evidence retrieved and the oracle run answered it gives a long-context error; anything else is a reasoning error (\texttt{evaluation.py::classify\_error}).
+
+\textbf{Shares.} With $p$ = all-gold, $h$ = \texttt{Acc | hit} and $m$ = \texttt{Acc | miss}, the retrieval-side error mass is $(1-p)(1-m)$ and the reader-side mass is $p(1-h)$. That gives 8.7 \% retrieval and 91.3 \% reader on SQuAD (30.67 \% total error) and 21.7 \% / 78.3 \% on HotpotQA (57.50 \%). The per-question classification in Table~\ref{tab:errorshares} puts retrieval errors at 7.6 \% and 20.0 \%, close to the estimate, and shows that a fifth to a quarter of all ``errors'' are scoring artefacts rather than wrong answers.
+
+\begin{table}[H]
+\centering
+\caption{Worked error cases for the best system per dataset, with the retrieved evidence excerpts that justify each classification.}
+\label{tab:errorcases}
+\footnotesize
+\setlength{\tabcolsep}{3pt}
+\renewcommand{\arraystretch}{1.05}
+\begin{tabularx}{\linewidth}{@{}r>{\raggedright\arraybackslash}p{1.35cm}>{\raggedright\arraybackslash}p{4.1cm}>{\raggedright\arraybackslash}p{2.5cm}>{\raggedright\arraybackslash}p{2.3cm}>{\raggedright\arraybackslash}X@{}}
+\toprule
+\textbf{\#} & \textbf{Category} & \textbf{System / qid} & \textbf{Question} & \textbf{Gold $\to$ prediction} & \textbf{Evidence and why it is wrong} \\
+\midrule
+1 & retrieval error & hotpot / hybrid\_k10 / \texttt{5ae361605542994393b9e69b} & ``The facility where Robert Croft worked as a navy instructor was also known as?'' & ``Home of the Submarine Force'' $\to$ US Naval Submarine Base New London & Gold chunk 0 (\textit{Robert Croft (diver)}): ``Croft was a US Navy diving instructor in 1962 at the \textbf{US Naval Submarine Base New London} submarine school in Groton, Connecticut.'' The base article carrying the nickname was never retrieved (\texttt{ret all-gold = 0}, recall 0.5). \\
+2 & reasoning error & hotpot / hybrid\_k10 / \texttt{5a8753d95542994846c1cd63} & ``Did John Updike and Tom Clancy both publish more than 15 bestselling novels?'' & yes $\to$ No & Both gold chunks are in context (\textit{John Updike} ``\ldots Updike published more tha\ldots'', \textit{Tom Clancy} ``\ldots Seventeen of his novels were bestsellers\ldots''; excerpts cut at 300 chars), \texttt{ret all-gold = 1}, and the oracle run also failed, so the reader had the evidence and still said ``No''. \\
+3 & long-context error & hotpot / hybrid\_k10 / \texttt{5a86769c5542994775f60776} & ``Armageddon in Retrospect was written by the author who was best known for what 1969 satire novel?'' & Slaughterhouse-Five $\to$ Kurt Vonnegut & Both gold chunks are present but buried among 8 distractors: \textit{Armageddon in Retrospect} (``\ldots written by \textbf{Kurt Vonnegut}\ldots'') and \textit{Kurt Vonnegut} (``\ldots best-selling novel \textbf{``Slaughterhouse-Fi''}\ldots'', excerpt cut). The oracle run answered correctly, so the distractors caused it. \\
+4 & evaluation artefact & squad / rerank\_n25\_k5 / \texttt{56e127bccd28a01900c6765f} & ``How many other important people sent letters?'' & more than 70 $\to$ 70 & Gold chunk 0 (\textit{Nikola Tesla}): ``He received congratulatory letters from \textbf{more than 70} pioneers in science and engineering\ldots''. Right answer, qualifier dropped: EM = 0, F1 = 0.5, so the artefact rule fires first. \\
+\bottomrule
+\end{tabularx}
+\srcline{Sources: \texttt{error\_cases.json}, \texttt{systems\_summary.csv}.}
+\end{table}
+
+\begin{table}[H]
+\centering
+\caption{Error shares of the best system per dataset from the per-question classification, against the analytic retrieval/reader split.}
+\label{tab:errorshares}
+\footnotesize
+\begin{tabular}{@{}llrrrrrrr@{}}
+\toprule
+\textbf{Dataset} & \textbf{Best system} & \textbf{Errors} & \textbf{retrieval} & \textbf{long-context} & \textbf{reasoning} & \textbf{artefact} & \textbf{retrieval / reader share} \\
+\midrule
+SQuAD & \texttt{squad/rerank\_n25\_k5} & 92 & 7 (7.6 \%) & 21 (22.8 \%) & 41 (44.6 \%) & 23 (25.0 \%) & 8.7 \% / 91.3 \% \\
+HotpotQA & \texttt{hotpot/hybrid\_k10} & 115 & 23 (20.0 \%) & 24 (20.9 \%) & 43 (37.4 \%) & 25 (21.7 \%) & 21.7 \% / 78.3 \% \\
+\bottomrule
+\end{tabular}
+\srcline{Sources: \texttt{error\_cases.json}, \texttt{systems\_summary.csv}.}
+\end{table}
+
+\section{[REPORT 6] Reader ablation and long-context ablation}
+
+\textbf{(a) Retrieval vs reader loss.} The LLM stays fixed and only the context changes, so the gap between the oracle and the retrieved setting is accuracy lost to retrieval and the rest is lost to the reader. On SQuAD accuracy goes 10.67 \% (closed book) $\to$ 69.33 \% (best RAG) $\to$ 74.00 \% (oracle), so of the 30.67 pp error 4.67 pp is retrieval and 26.00 pp is reader. On HotpotQA it goes 15.50 \% $\to$ 42.50 \% $\to$ 61.00 \%, so of 57.50 pp 18.50 pp is retrieval and 39.00 pp is reader, about $4\times$ more retrieval loss than single-hop.
+
+\textbf{(b) More context, or position?} The gold passages sit among $n$ non-overlapping top dense hits, placed at the start, the middle or the end, with $n \in \{0, 2, 5, 10, 15\}$. The count $n$ measures dilution and the placement tests ``Lost in the Middle''. $n$=0 reproduces the oracle condition.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.70\linewidth]{../results/figures/t5_long_context_position.png}
+\caption{Long-context ablation: lenient accuracy on SQuAD (left) and HotpotQA (right) against the number of non-gold distractor chunks $n$, gold passages placed at the start, middle or end. Dashed line: the oracle condition ($n=0$).}
+\label{fig:longctx}
+\end{figure}
+
+\begin{table}[H]
+\centering
+\caption{Reader ablation: the same reader with no context, with the retrieved context of the best system, and with only the gold passages.}
+\label{tab:readerabl}
+\footnotesize
+\begin{tabular}{@{}lrrrr@{}}
+\toprule
+\textbf{Condition} & \textbf{SQuAD Acc \%} & \textbf{ctx chars} & \textbf{HotpotQA Acc \%} & \textbf{ctx chars} \\
+\midrule
+closed book & 10.67 & 0 & 15.50 & 0 \\
+retrieved (best system) & 69.33 & 2,379 & 42.50 & 5,064 \\
+oracle (gold passages) & 74.00 & 741 & 61.00 & 831 \\
+\bottomrule
+\end{tabular}
+\srcline{Sources: \texttt{long\_context\_ablation.csv}, \texttt{systems\_summary.csv}.}
+\end{table}
+
+\begin{table}[H]
+\centering
+\caption{Long-context ablation by gold-passage position: lenient accuracy for the start, middle and end placements at each distractor count.}
+\label{tab:positions}
+\footnotesize
+\begin{tabular}{@{}crr@{}}
+\toprule
+\textbf{n} & \textbf{SQuAD start / middle / end (Acc \%)} & \textbf{HotpotQA start / middle / end (Acc \%)} \\
+\midrule
+0 & 74.00 & 61.00 \\
+2 & 68.67 / 69.67 / 72.33 & 50.50 / 50.00 / 52.50 \\
+5 & 68.67 / 68.67 / 69.33 & 46.50 / 42.00 / 53.00 \\
+10 & 66.67 / 65.33 / 68.33 & 44.50 / 38.50 / 49.00 \\
+15 & 66.33 / 64.00 / 69.00 & 43.00 / 38.00 / 45.50 \\
+\bottomrule
+\end{tabular}
+\srcline{Sources: \texttt{long\_context\_ablation.csv}, \texttt{t5\_long\_context\_position.png}.}
+\end{table}
+
+Dilution dominates: $-7.6$ pp on SQuAD and $-18.8$ pp on HotpotQA from $n$=0 to $n$=15, so the multi-hop reader loses about $2.5\times$ more under the same noise. Position is a second and smaller effect. \texttt{middle} is the lowest or joint-lowest placement in 7 of the 8 non-zero cells, and \texttt{end} beats \texttt{middle} in all 8; the exception is SQuAD $n$=2, where \texttt{start} is 1.0 pp lower. No cell was truncated (\texttt{truncated contexts = 0} in all 26, longest context 8,810 chars), so the position effect is not a truncation artefact.
+
+\section{[REPORT 7] Iterative retrieval for multi-hop questions}
+\label{sec:task6}
+
+\textbf{Does iteration help?} Yes, at matched chunk budgets. \texttt{iterative\_r2\_k3} (4.32 visible chunks) beats \texttt{dense\_k4} (4.00) by +7.0 pp all-gold and +5.0 pp accuracy, and \texttt{iterative\_r3\_k3} (4.90) beats \texttt{dense\_k5} (5.00) by +6.5 pp and +4.0 pp. Iteration spends its budget on the second hop instead of repeating the first.
+
+\textbf{Bridge vs comparison.} The gains are in bridge questions: all-gold +9.41 pp with two rounds and +8.24 pp with three, bridge accuracy +5.88 and +4.12 pp. On the 30 comparison questions all-gold fell by 6.67 and 3.33 pp, with accuracy flat or +3.33 pp. Comparison questions name both entities, so single-shot dense already retrieves both, and the loop's rewording can displace a correct passage.
+
+\textbf{Cost.} Latency goes 419 $\to$ 3,924 ms (9.4$\times$) and 363 $\to$ 6,696 ms (18.4$\times$); tokens per question 571 $\to$ 1,304 and 707 $\to$ 1,992; full-dev GPU-h 0.520 $\to$ 1.302 and 0.682 $\to$ 2.055. A third round costs +71 \% latency and +53 \% tokens while losing 0.15 pp F1 and 2.0 pp accuracy, so two rounds is the operating point.
+
+\textbf{Success trace} (\texttt{iterative\_r3\_k3}, qid \texttt{5ac3e0f7554299194317388b}, bridge): \textit{``Which actor does American Beauty and American Beauty have in common?''}, gold \textit{Kevin Spacey}. Round 1 retrieved \textit{American Beauty (1999 film)}, \textit{American Beauty (1927 film)} and \textit{List of accolades\ldots}, covering 1 of 2 evidence groups, with notes that already mentioned Kevin Spacey. Round 2 asked for the film's other actors and retrieved the soundtrack, which completed both groups, and the answer was \textit{Kevin Spacey}.
+
+\textbf{Failure trace} (\texttt{iterative\_r3\_k3}, qid \texttt{5ae382ee5542992e3233c430}, bridge): \textit{``The Prussian General Carl von Clausewitz is associated with what type of realism?''}, gold answer \textit{``Modern thinkers associated with classical realism are Carl von Clausewitz''}, prediction \textit{``Political-military realism''}. The two gold passages are the articles \textit{Carl von Clausewitz} and \textit{Classical realism (international relations)}; round 1 retrieved \textit{Carl von Clausewitz}, \textit{Absolute war}, \textit{On War}, so the article \textit{Classical realism (international relations)} was never fetched (1/2 groups throughout). The notes committed to political-military realism, and rounds 2 and 3 re-retrieved the same titles under narrower questions, so the loop amplified its own first-hop commitment.
+
+\begin{table}[H]
+\centering
+\caption{Iterative retrieval against single-shot dense controls at matched chunk budgets, with latency, token cost and full-dev GPU-hours.}
+\label{tab:iterative}
+\footnotesize
+\begin{tabular}{@{}lrrrrrrr@{}}
+\toprule
+\textbf{System} & \textbf{Chunks} & \textbf{all-gold \%} & \textbf{Acc \%} & \textbf{F1 \%} & \textbf{p50 ms} & \textbf{tokens/q} & \textbf{GPU-h (full dev)} \\
+\midrule
+dense\_k4 (control) & 4.00 & 71.0 & 42.0 & 52.68 & 419 & 571 & 0.520 \\
+\textbf{iterative\_r2\_k3} & 4.32 & \textbf{78.0} & \textbf{47.0} & \textbf{55.24} & 3,924 & 1,304 & 1.302 \\
+dense\_k5 (control) & 5.00 & 76.5 & 41.0 & 50.85 & 363 & 707 & 0.682 \\
+\textbf{iterative\_r3\_k3} & 4.90 & \textbf{83.0} & 45.0 & 55.09 & 6,696 & 1,992 & 2.055 \\
+\bottomrule
+\end{tabular}
+\srcline{Sources: \texttt{role\_b\_task6\_summary.csv}.}
+\end{table}
+
+\begin{table}[H]
+\centering
+\caption{Iterative retrieval split by question type: accuracy and all-gold share for bridge and comparison questions.}
+\label{tab:byqtype}
+\footnotesize
+\begin{tabular}{@{}lrrrr@{}}
+\toprule
+\textbf{System} & \textbf{bridge acc \%} & \textbf{bridge all-gold \%} & \textbf{comparison acc \%} & \textbf{comparison all-gold \%} \\
+\midrule
+dense\_k4 & 38.82 & 66.47 & 60.00 & 96.67 \\
+\textbf{iterative\_r2\_k3} & \textbf{44.71} & 75.88 & 60.00 & 90.00 \\
+dense\_k5 & 38.24 & 72.94 & 56.67 & 96.67 \\
+\textbf{iterative\_r3\_k3} & 42.35 & \textbf{81.18} & \textbf{60.00} & 93.33 \\
+\bottomrule
+\end{tabular}
+\srcline{Sources: \texttt{role\_b\_task6\_summary.csv}, \texttt{by\_qtype.csv}, \texttt{multihop\_traces.json}.}
+\end{table}
+
+\section{Conclusion}
+
+Dense \texttt{e5-small} retrieval over sentence chunks (SQuAD) and paragraph chunks (HotpotQA) is the strongest and cheapest base system. Re-ranking adds about 1.4 pp F1 on SQuAD and hybrid RRF about 1.5 pp accuracy on HotpotQA, both at roughly 40 \% higher latency, so plain dense $k$=5 / $k$=10 is the default. The remaining error is mostly the reader's: 26.0 pp on SQuAD and 39.0 pp on HotpotQA, against 4.7 pp and 18.5 pp lost to retrieval, and context dilution alone costs the reader a further 7.6 and 18.8 pp. Iterative retrieval is the only technique that clearly helps multi-hop questions (+5.0 pp accuracy, +7.0 pp all-gold), and its 9.4$\times$ latency pays off only when multi-hop accuracy dominates.
+
+\end{document}

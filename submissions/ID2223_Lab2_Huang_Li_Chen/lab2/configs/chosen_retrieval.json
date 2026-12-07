@@ -1,0 +1,13 @@
+{
+  "chosen": {
+    "squad": {
+      "chunker": "sent3_ov1",
+      "embedder": "e5-small"
+    },
+    "hotpot": {
+      "chunker": "char1000_ov0",
+      "embedder": "e5-small"
+    }
+  },
+  "device": "Tesla T4"
+}

@@ -1,0 +1,270 @@
+{
+  "success": {
+    "system": "hotpot/iterative_r3_k3",
+    "qid": "5ac3e0f7554299194317388b",
+    "qtype": "bridge",
+    "question": "Which actor does American Beauty and American Beauty have in common?",
+    "gold_answers": [
+      "Kevin Spacey"
+    ],
+    "prediction": "Kevin Spacey",
+    "gold_titles": [
+      "American Beauty (soundtrack)",
+      "American Beauty (1999 film)"
+    ],
+    "final_all_gold": true,
+    "rounds": [
+      {
+        "round": 1,
+        "query": "What is the first actor that American Beauty and American Beauty (2005 film) have in common?",
+        "retrieved_chunk_ids": [
+          "hotpot-28::0",
+          "hotpot-20::0",
+          "hotpot-24::0"
+        ],
+        "retrieved_titles": [
+          "American Beauty (1999 film)",
+          "American Beauty (1927 film)",
+          "List of accolades received by American Beauty"
+        ],
+        "notes": "Kevin Spacey is mentioned as an actor in both \"American Beauty\" (1999 film) and \"American Beauty\" (1999 film).",
+        "evidence_groups_hit": [
+          false,
+          true
+        ],
+        "passages": [
+          {
+            "id": "hotpot-28::0",
+            "title": "American Beauty (1999 film)",
+            "shown_in_final_context": true,
+            "excerpt": "American Beauty is a 1999 American drama film directed by Sam Mendes and written by Alan Ball. Kevin Spacey stars as Lester Burnham, a 42-year-old advertising executive who has a midlife crisis when he becomes infatuated with his teenage daughter's best friend, Angela (Mena Suvari). Annette Bening c"
+          },
+          {
+            "id": "hotpot-20::0",
+            "title": "American Beauty (1927 film)",
+            "shown_in_final_context": true,
+            "excerpt": "American Beauty is a lost 1927 American silent film romantic drama produced and distributed by First National Pictures. This film was directed by Richard Wallace and starred Billie Dove. It was based on a short story \"American Beauty\" by Wallace Irwin. She is supported by Walter McGrail and Margaret"
+          },
+          {
+            "id": "hotpot-24::0",
+            "title": "List of accolades received by American Beauty",
+            "shown_in_final_context": true,
+            "excerpt": "\"American Beauty\" is a 1999 American drama film directed by Sam Mendes and written by Alan Ball. The film stars Kevin Spacey as Lester Burnham, a middle-aged office worker who has a midlife crisis when he becomes infatuated with his teenage daughter's best friend. Released in North America on Septem"
+          }
+        ]
+      },
+      {
+        "round": 2,
+        "query": "Who are the other actors in the 1999 film \"American Beauty\"?",
+        "retrieved_chunk_ids": [
+          "hotpot-28::0",
+          "hotpot-24::0",
+          "hotpot-29::0"
+        ],
+        "retrieved_titles": [
+          "American Beauty (1999 film)",
+          "List of accolades received by American Beauty",
+          "American Beauty (soundtrack)"
+        ],
+        "notes": "Kevin Spacey is mentioned as an actor in both \"American Beauty\" (1999 film) and \"American Beauty\" (1999 film). No other actor is explicitly mentioned in the passages as appearing in both films.",
+        "evidence_groups_hit": [
+          true,
+          true
+        ],
+        "passages": [
+          {
+            "id": "hotpot-28::0",
+            "title": "American Beauty (1999 film)",
+            "shown_in_final_context": true,
+            "excerpt": "American Beauty is a 1999 American drama film directed by Sam Mendes and written by Alan Ball. Kevin Spacey stars as Lester Burnham, a 42-year-old advertising executive who has a midlife crisis when he becomes infatuated with his teenage daughter's best friend, Angela (Mena Suvari). Annette Bening c"
+          },
+          {
+            "id": "hotpot-24::0",
+            "title": "List of accolades received by American Beauty",
+            "shown_in_final_context": true,
+            "excerpt": "\"American Beauty\" is a 1999 American drama film directed by Sam Mendes and written by Alan Ball. The film stars Kevin Spacey as Lester Burnham, a middle-aged office worker who has a midlife crisis when he becomes infatuated with his teenage daughter's best friend. Released in North America on Septem"
+          },
+          {
+            "id": "hotpot-29::0",
+            "title": "American Beauty (soundtrack)",
+            "shown_in_final_context": true,
+            "excerpt": "American Beauty: Music from the Original Motion Picture Soundtrack is the soundtrack album to the 1999 film starring Kevin Spacey and Annette Bening."
+          }
+        ]
+      },
+      {
+        "round": 3,
+        "query": "Who else appears in both \"American Beauty\" (1999 film) and \"American Beauty\" (1999 film)?",
+        "retrieved_chunk_ids": [
+          "hotpot-28::0",
+          "hotpot-29::0",
+          "hotpot-24::0"
+        ],
+        "retrieved_titles": [
+          "American Beauty (1999 film)",
+          "American Beauty (soundtrack)",
+          "List of accolades received by American Beauty"
+        ],
+        "notes": "Kevin Spacey is mentioned as an actor in both \"American Beauty\" (1999 film) and \"American Beauty\" (1999 film). No other actor is explicitly mentioned in the passages as appearing in both films.",
+        "evidence_groups_hit": [
+          true,
+          true
+        ],
+        "passages": [
+          {
+            "id": "hotpot-28::0",
+            "title": "American Beauty (1999 film)",
+            "shown_in_final_context": true,
+            "excerpt": "American Beauty is a 1999 American drama film directed by Sam Mendes and written by Alan Ball. Kevin Spacey stars as Lester Burnham, a 42-year-old advertising executive who has a midlife crisis when he becomes infatuated with his teenage daughter's best friend, Angela (Mena Suvari). Annette Bening c"
+          },
+          {
+            "id": "hotpot-29::0",
+            "title": "American Beauty (soundtrack)",
+            "shown_in_final_context": true,
+            "excerpt": "American Beauty: Music from the Original Motion Picture Soundtrack is the soundtrack album to the 1999 film starring Kevin Spacey and Annette Bening."
+          },
+          {
+            "id": "hotpot-24::0",
+            "title": "List of accolades received by American Beauty",
+            "shown_in_final_context": true,
+            "excerpt": "\"American Beauty\" is a 1999 American drama film directed by Sam Mendes and written by Alan Ball. The film stars Kevin Spacey as Lester Burnham, a middle-aged office worker who has a midlife crisis when he becomes infatuated with his teenage daughter's best friend. Released in North America on Septem"
+          }
+        ]
+      }
+    ]
+  },
+  "failure": {
+    "system": "hotpot/iterative_r3_k3",
+    "qid": "5ae382ee5542992e3233c430",
+    "qtype": "bridge",
+    "question": "The Prussian General Carl von Clausewitz is associated with what type of realism?",
+    "gold_answers": [
+      "Modern thinkers associated with classical realism are Carl von Clausewitz"
+    ],
+    "prediction": "Political-military realism",
+    "gold_titles": [
+      "Classical realism (international relations)",
+      "Carl von Clausewitz"
+    ],
+    "final_all_gold": false,
+    "rounds": [
+      {
+        "round": 1,
+        "query": "What type of realism is associated with Prussian General Carl von Clausewitz?",
+        "retrieved_chunk_ids": [
+          "hotpot-218::0",
+          "hotpot-213::0",
+          "hotpot-219::0"
+        ],
+        "retrieved_titles": [
+          "Carl von Clausewitz",
+          "Absolute war",
+          "On War"
+        ],
+        "notes": "Carl von Clausewitz is a Prussian general and military theorist who stressed the \"moral\" (psychological) and political aspects of war. His work \"On War\" is an unfinished treatise on political-military analysis and strategy. The type of realism associated with Clausewitz is political-military realism.",
+        "evidence_groups_hit": [
+          false,
+          true
+        ],
+        "passages": [
+          {
+            "id": "hotpot-218::0",
+            "title": "Carl von Clausewitz",
+            "shown_in_final_context": true,
+            "excerpt": "Carl Philipp Gottfried (or Gottlieb) von Clausewitz ( ; 1 June 1780 – 16 November 1831) was a Prussian general and military theorist who stressed the \"moral\" (meaning, in modern terms, psychological) and political aspects of war. His most notable work, \"Vom Kriege\" (\"On War\"), was unfinished at his "
+          },
+          {
+            "id": "hotpot-213::0",
+            "title": "Absolute war",
+            "shown_in_final_context": true,
+            "excerpt": "The concept of absolute war was a theoretical construct developed by the Prussian military theorist General Carl von Clausewitz in his famous but unfinished philosophical exploration of war, \"Vom Kriege\" (in English, \"On War\", 1832). It is discussed only in the first half of Book VIII (there are onl"
+          },
+          {
+            "id": "hotpot-219::0",
+            "title": "On War",
+            "shown_in_final_context": true,
+            "excerpt": "Vom Kriege (] ) is a book on war and military strategy by Prussian general Carl von Clausewitz (1780–1831), written mostly after the Napoleonic wars, between 1816 and 1830, and published posthumously by his wife Marie von Brühl in 1832. It has been translated into English several times as On War. \"O"
+          }
+        ]
+      },
+      {
+        "round": 2,
+        "query": "What type of realism is associated with Carl von Clausewitz's political-military analysis in \"On War\"?",
+        "retrieved_chunk_ids": [
+          "hotpot-219::0",
+          "hotpot-218::0",
+          "hotpot-213::0"
+        ],
+        "retrieved_titles": [
+          "On War",
+          "Carl von Clausewitz",
+          "Absolute war"
+        ],
+        "notes": "Carl von Clausewitz is a Prussian general and military theorist who stressed the \"moral\" (psychological) and political aspects of war. His work \"On War\" is an unfinished treatise on political-military analysis and strategy, which is associated with political-military realism.",
+        "evidence_groups_hit": [
+          false,
+          true
+        ],
+        "passages": [
+          {
+            "id": "hotpot-219::0",
+            "title": "On War",
+            "shown_in_final_context": true,
+            "excerpt": "Vom Kriege (] ) is a book on war and military strategy by Prussian general Carl von Clausewitz (1780–1831), written mostly after the Napoleonic wars, between 1816 and 1830, and published posthumously by his wife Marie von Brühl in 1832. It has been translated into English several times as On War. \"O"
+          },
+          {
+            "id": "hotpot-218::0",
+            "title": "Carl von Clausewitz",
+            "shown_in_final_context": true,
+            "excerpt": "Carl Philipp Gottfried (or Gottlieb) von Clausewitz ( ; 1 June 1780 – 16 November 1831) was a Prussian general and military theorist who stressed the \"moral\" (meaning, in modern terms, psychological) and political aspects of war. His most notable work, \"Vom Kriege\" (\"On War\"), was unfinished at his "
+          },
+          {
+            "id": "hotpot-213::0",
+            "title": "Absolute war",
+            "shown_in_final_context": true,
+            "excerpt": "The concept of absolute war was a theoretical construct developed by the Prussian military theorist General Carl von Clausewitz in his famous but unfinished philosophical exploration of war, \"Vom Kriege\" (in English, \"On War\", 1832). It is discussed only in the first half of Book VIII (there are onl"
+          }
+        ]
+      },
+      {
+        "round": 3,
+        "query": "What specific type of realism is associated with Clausewitz's work \"On War\"?",
+        "retrieved_chunk_ids": [
+          "hotpot-219::0",
+          "hotpot-213::0",
+          "hotpot-218::0"
+        ],
+        "retrieved_titles": [
+          "On War",
+          "Absolute war",
+          "Carl von Clausewitz"
+        ],
+        "notes": "Carl von Clausewitz is a Prussian general and military theorist who stressed the \"moral\" (psychological) and political aspects of war. His work \"On War\" is an unfinished treatise on political-military analysis and strategy, which is associated with political-military realism.",
+        "evidence_groups_hit": [
+          false,
+          true
+        ],
+        "passages": [
+          {
+            "id": "hotpot-219::0",
+            "title": "On War",
+            "shown_in_final_context": true,
+            "excerpt": "Vom Kriege (] ) is a book on war and military strategy by Prussian general Carl von Clausewitz (1780–1831), written mostly after the Napoleonic wars, between 1816 and 1830, and published posthumously by his wife Marie von Brühl in 1832. It has been translated into English several times as On War. \"O"
+          },
+          {
+            "id": "hotpot-213::0",
+            "title": "Absolute war",
+            "shown_in_final_context": true,
+            "excerpt": "The concept of absolute war was a theoretical construct developed by the Prussian military theorist General Carl von Clausewitz in his famous but unfinished philosophical exploration of war, \"Vom Kriege\" (in English, \"On War\", 1832). It is discussed only in the first half of Book VIII (there are onl"
+          },
+          {
+            "id": "hotpot-218::0",
+            "title": "Carl von Clausewitz",
+            "shown_in_final_context": true,
+            "excerpt": "Carl Philipp Gottfried (or Gottlieb) von Clausewitz ( ; 1 June 1780 – 16 November 1831) was a Prussian general and military theorist who stressed the \"moral\" (meaning, in modern terms, psychological) and political aspects of war. His most notable work, \"Vom Kriege\" (\"On War\"), was unfinished at his "
+          }
+        ]
+      }
+    ]
+  }
+}

@@ -1,0 +1,7 @@
+dataset,qid,question,query
+squad,573786b51c4567190057448d,How might gravity effects be observed differently according to Newton?,Gravity effects observation differences Newton
+squad,56e1ddfce3433e14004231d8,What is the prize offered for finding a solution to P=NP?,P=NP prize offer
+squad,56bf48cc3aeaaa14008c95af,What color were the Bronco's uniforms in Super Bowl 50?,Bronco-uniforms-Super-Bowl-50
+hotpot,5ae143ed55429920d5234360,In what year was the university where Sergei Aleksandrovich Tokarev was a professor founded?,university_sergei_tokarev_founded_year
+hotpot,5abc19705542993a06baf86e,Black Book starred the actress and writer of what heritage?,Black Book actress writer heritage
+hotpot,5ac3e0f7554299194317388b,Which actor does American Beauty and American Beauty have in common?,actor American Beauty American Beauty
