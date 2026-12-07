@@ -21,7 +21,7 @@
 - [x] 初始化 `lab2/{configs,src,notebooks,results,docs,tests}/` 目录结构。
 - [x] 逐 Cell 解析 [ID2223_Lab_Session_3.ipynb](lab2/notebooks/ID2223_Lab_Session_3.ipynb)（共 60 个 Cell、12 处 TODO、7 个 `[REPORT n]`）。
 - [x] 起草 [lab2/docs/experiment_contract.md](lab2/docs/experiment_contract.md) v1.0（接口签名、系统命名、显存与落盘规范）。
-- [x] 三人确认角色 A/B/C 分工与姓名，正式冻结契约 v1.0（2026-12-07 冻结：角色 A = Muyang Huang、角色 B = aserlia、角色 C = Xinyang Li；B 的报告署名待提交前确认）。
+- [x] 三人确认角色 A/B/C 分工与姓名，正式冻结契约 v1.0（2026-12-07 冻结：角色 A = Muyang Huang、角色 B = Jiahui Chen（git 身份 `aserlia`）、角色 C = Xinyang Li）。
 
 ### Phase 1：底座开发、单元测试与 Colab T4 Smoke Test（角色 A 牵头，全员配合）
 **Status:** `in_progress`（本地代码、单测与 Colab 实验本已完成；待 push 后在 Colab T4 实测）
@@ -71,7 +71,7 @@
 | 角色 | 成员 | 负责核心任务 | 关键交付与并行边界 |
 | :--- | :---: | :--- | :--- |
 | **角色 A：分块、向量库与检索评测** | Muyang Huang | Task 1、Task 2、Task 3、Phase 1 底座与 T4 Smoke Test | `chunking.py`、`indexing.py`、`retrieval_grid.csv`、`prefix_ablation.csv`、`k_neighbor_grid.csv`、冻结 `chosen_retrieval.json`；`[REPORT 1-2]` |
-| **角色 B：RAG 增强系统与多跳检索** | aserlia（署名待确认） | Task 4（全部 QA 系统）、Task 6（批量迭代多跳） | `retrieval.py`、`multihop.py`、双数据集 QA 对比、HotpotQA 多跳与 `by_qtype`、正/反例 trace；`[REPORT 3, 4(部分), 7]` |
+| **角色 B：RAG 增强系统与多跳检索** | Jiahui Chen（git 身份 `aserlia`） | Task 4（全部 QA 系统）、Task 6（批量迭代多跳） | `retrieval.py`、`multihop.py`、双数据集 QA 对比、HotpotQA 多跳与 `by_qtype`、正/反例 trace；`[REPORT 3, 4(部分), 7]` |
 | **角色 C：评测体系、消融诊断与统稿** | Xinyang Li | Task 5（延迟/成本汇总、错例分析、双消融）、最终 Notebook 复现与 3–5 页报告统稿 | `evaluation.py`、`long_context_ablation.csv`、`systems_summary.csv`、`error_cases.json`、最终 T4 Executed Notebook 与 3–5 页英文报告；`[REPORT 4-6]` |
 
 > 并行节奏：Phase 1–2 极快（检索模型很小，T4 上约几分钟可跑完 36 组网格）。实际上角色 B 可在 Phase 1 同时写 `rrf`/`BM25Index`/`iterative_rag_system` 代码并本地单测，角色 C 可同步写 `long_context_ablation` 并在 T4 先跑 `closed_book`/`oracle` 基线，拿到角色 A 冻结的 `chosen_retrieval.json` 后即可无缝出正式结果。

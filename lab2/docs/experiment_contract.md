@@ -7,7 +7,7 @@
 | 角色 | 负责任务 | Git 身份 | 报告署名 |
 | :---: | :--- | :--- | :--- |
 | A | Task 1–3（分块 / 向量库 / 检索评测） | `Muyang Huang <muyang@kth.se>` | Muyang Huang |
-| B | Task 4 & 6（QA 系统 / 多跳迭代检索） | `aserlia <aserlia123@gmail.com>` | 见 Lab 1 报告作者列表（`lab1/docs/lab1_report_concise.md`：Muyang Huang, Xinyang Li, Jiahui Chen），提交前需确认 B 的署名 |
+| B | Task 4 & 6（QA 系统 / 多跳迭代检索） | `aserlia <aserlia123@gmail.com>` | Jiahui Chen |
 | C | Task 5（评测 / 错例 / 双消融）+ 提交版 Notebook 与报告统稿 | `Xinyang Li <lixinyang411@gmail.com>` | Xinyang Li |
 
 本契约确保角色 A / B / C 在**相同数据集切片、相同随机种子、相同模型与 Prompt 口径、相同系统命名与落盘格式**下并行开发，并保证所有模块可直接无缝接入官方 Notebook 在 **Google Colab T4** 上从头到尾一键复现。
