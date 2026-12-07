@@ -80,6 +80,9 @@ def main() -> None:
     size = sum(p.stat().st_size for p in TARGET.rglob("*") if p.is_file())
     print(f"packaged {TARGET.relative_to(ROOT)} ({size / 1e6:.1f} MB)")
 
+    archive = shutil.make_archive(str(TARGET), "zip", root_dir=TARGET.parent, base_dir=TARGET.name)
+    print(f"archive {Path(archive).relative_to(ROOT)} ({Path(archive).stat().st_size / 1e6:.1f} MB)")
+
 
 if __name__ == "__main__":
     main()
