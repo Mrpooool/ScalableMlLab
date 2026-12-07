@@ -2,47 +2,51 @@
 
 ## 0. Setup
 
-Google Colab, one **Tesla T4** (16 GB, FP16); **vLLM** serving **Qwen2.5-3B-Instruct** (`temperature = 0`, `seed = 42`, `max_model_len = 8192`, `MAX_CONTEXT_CHARS = 16000`). **SQuAD v1.1** dev: 300 questions over 48 articles; **HotpotQA** distractor dev: 200 questions (170 bridge / 30 comparison) over ≈5,000 paragraphs from a 500-question pool. Metrics: **EM**, token **F1**, lenient **accuracy** (normalised gold inside the prediction), retrieval **recall@k / all@k / MRR**; cost in tokens/question and GPU-hours, measured and extrapolated to the full dev sets (10,570 / 7,405). Frozen indexes: SQuAD `sent3_ov1 + e5-small`, HotpotQA `char1000_ov0 + e5-small`.
+Google Colab, one **Tesla T4** (16 GB, FP16); **vLLM** serving **Qwen2.5-3B-Instruct** (`temperature = 0`, `seed = 42`, `max_model_len = 8192`, `MAX_CONTEXT_CHARS = 16000`). **SQuAD v1.1** dev: 300 questions over 48 articles; **HotpotQA** distractor dev: 200 questions (170 bridge / 30 comparison) over ≈5,000 paragraphs from a 500-question pool. Metrics: **EM**, token **F1**, lenient **accuracy** (normalised gold inside the prediction), retrieval **recall@k / all@k / MRR**; cost in tokens/question and GPU-hours, measured and extrapolated to the full dev sets (10,570 / 7,405). Frozen indexes: SQuAD `sent3_ov1 + e5-small`, HotpotQA `char1000_ov0 + e5-small`. Latency: `measure_latency` answers **n = 20 questions per system, one at a time**; the p50/p95 columns below are over those 20 runs.
+
+**Harness changes (declared, as the assignment asks).** `run_system` scores the *visible* context via `context_prefix` and records `truncated_contexts`; `summarize` gained `ctx chunks` / `truncated contexts`; `format_context` was refactored around `context_prefix`; `by_qtype` gained `f1` / `n_ctx`. Metric definitions and all prompts are unchanged. (The notebook's vLLM cell asks for a runtime restart after the install; the recorded run did not need one.)
+
+**Task-3 CSVs.** `retrieval_grid.csv`, `prefix_ablation.csv` and `k_neighbor_grid.csv` are regenerated from the executed notebook's own printed outputs (`lab2/scripts/regenerate_task3_csvs.py`), so they carry only the printed precision — 3 decimals for the grid and the *k*×window pivot, 4 for the prefix table. The columns the notebook does not print (`recall@1/3/10/20`, `all@1/3/10/20`, `ctx_chars@5` in `prefix_ablation.csv`; the HotpotQA `recall` column of `k_neighbor_grid.csv`) are carried over unchanged from the earlier export of the same code, and agree with the `ret recall` column of `systems_summary.csv` from the same run.
 
 ## 1. Task 1 — chunk boundaries and the role of overlap
 
-Three boundary failure modes: an entity mention split from its attribute, a coreference chain broken ("He" without antecedent), and an answer span cut so neither neighbour matches the query. Fixed character windows ignore sentence structure and are the most exposed; overlap repeats the boundary region so a straddling fact survives in at least one chunk, and `sent3_ov1` does the same at a semantic boundary. Overlap is worth **+1.3 to +2.3 pp recall@5** on SQuAD for every embedder and is neutral on HotpotQA (≈92 % of paragraphs are already one chunk).
+Three boundary failure modes: an entity mention split from its attribute, a coreference chain broken ("He" without antecedent), and an answer span cut so neither neighbour matches the query. Fixed character windows ignore sentence structure and are the most exposed; overlap repeats the boundary region so a straddling fact survives in at least one chunk, and `sent3_ov1` does the same at a semantic boundary. Overlap is worth **+1.4 to +2.7 pp recall@5** on SQuAD for every embedder and is neutral on HotpotQA: under `char1000_ov0` the 4,955 HotpotQA documents yield only 5,370 chunks, i.e. **92 % of documents are a single chunk**, so the overlapping variant adds nothing.
 
 ## 2. `[REPORT 1]` — chunking, embedding model, prefixes, and `all@k` on HotpotQA
 
-**(a) Chunk size at fixed *k* and at fixed budget.** On SQuAD at *k*=5, `char1000_ov0` retrieves 4,939 chars for 0.870 recall@5, while `sent3_ov1` reaches 0.910 with 2,428 chars and `sent1` 0.903 with 857: 1,000-char windows span unrelated paragraphs and dilute the embedding. HotpotQA inverts this — its documents are cohesive ≈500-char paragraphs, so finer chunkers fragment context (`sent1` 0.645, `char300_ov50` 0.730 all@5 vs 0.765 at paragraph scale). **(b) Overlap** helps on multi-paragraph SQuAD, not on HotpotQA (§1).
+**(a) Chunk size at fixed *k* and at fixed budget.** On SQuAD at *k*=5, `char1000_ov0` retrieves 4,936 chars for 0.870 recall@5, while `sent3_ov1` reaches 0.913 with 2,427 chars and `sent1` 0.900 with 859: 1,000-char windows span unrelated paragraphs and dilute the embedding. HotpotQA inverts this — its documents are cohesive ≈500-char paragraphs, so finer chunkers fragment context (`sent1` 0.655, `char300_ov50` 0.730 all@5 vs 0.765 at paragraph scale). **(b) Overlap** helps on multi-paragraph SQuAD, not on HotpotQA (§1).
 
-**(c) Embedding models, cost, prefixes.** `e5-small` wins on both datasets, `bge-small` close, `minilm` far behind on the larger corpus; the price is a one-time T4 index build of a few tens of seconds (≈1.5 ms/question). E5 and BGE use asymmetric query/passage prefixes; dropping them costs **−2.5 pp all@5 / −1.0 pp MRR** on HotpotQA (`e5-small` 0.765/0.958 → 0.740/0.948) and **−1.2 pp MRR** for `bge-small` (0.949 → 0.937), while on the small SQuAD pool removal changed little (+0.7 to +2.6 pp).
+**(c) Embedding models, cost, prefixes.** `e5-small` wins on both datasets, `bge-small` close, `minilm` far behind on the larger corpus; the price is a one-time T4 index build of a few tens of seconds (≈1.0–1.9 ms/question). E5 and BGE use asymmetric prefixes: E5 prefixes the query with `query:` and the passage with `passage:`, BGE prefixes only the query with *"Represent this sentence for searching relevant passages: "*. Omitting them puts the query in the wrong region of the embedding space, which is why HotpotQA loses **−2.5 pp all@5 / −1.0 pp MRR** (`e5-small` 0.765/0.958 → 0.740/0.948) and `bge-small` **−1.2 pp MRR** (0.949 → 0.937), while the small 48-article SQuAD pool barely moves (+0.7 to +2.3 pp).
 
-**(d) Why `all@k` ≪ `recall@k` on HotpotQA.** Each question needs two supporting paragraphs, so `all@1 = 0` by construction and `recall@k` gives 0.5 for one hit. With `e5-small + char1000_ov0`, MRR = 0.958 — the first paragraph is almost always rank 1 — yet all@3 = 0.630 vs recall@3 = 0.815 and all@5 = 0.765 vs recall@5 = 0.883. The missing half is the *bridge* paragraph, identifiable only after reading the first.
+**(d) Why `all@k` ≪ `recall@k` on HotpotQA.** Each question needs two supporting paragraphs, so `all@1 = 0` by construction and `recall@k` gives 0.5 for one hit. With `e5-small + char1000_ov0`, MRR = 0.958 — the first paragraph is almost always rank 1 — yet all@3 = 0.630 vs recall@3 = 0.815 and all@5 = 0.765 vs recall@5 = 0.882. The missing half is the *bridge* paragraph, identifiable only after reading the first.
 
 <!-- sources: retrieval_grid.csv, prefix_ablation.csv -->
 
 | Dataset | Embedder | Best chunker | recall@5 | all@5 | MRR | ctx chars@5 | build s |
 | :--- | :--- | :--- | ---: | ---: | ---: | ---: | ---: |
-| SQuAD | minilm | paragraph | 0.843 | 0.843 | 0.724 | 3,769 | 7.5 |
-| SQuAD | bge-small | sent3_ov1 | 0.877 | 0.877 | 0.764 | 2,406 | 21.5 |
-| SQuAD | **e5-small** | **sent3_ov1** | **0.910** | **0.910** | **0.818** | 2,428 | 22.5 |
-| HotpotQA | minilm | paragraph | 0.745 | 0.515 | 0.901 | 2,395 | 17.1 |
-| HotpotQA | bge-small | paragraph | 0.878 | 0.760 | 0.949 | 2,456 | 24.7 |
-| HotpotQA | **e5-small** | **char1000_ov0** | **0.883** | **0.765** | **0.958** | 2,321 | 26.5 |
+| SQuAD | minilm | paragraph | 0.847 | 0.847 | 0.725 | 3,770 | 7.6 |
+| SQuAD | bge-small | sent3_ov1 | 0.877 | 0.877 | 0.764 | 2,405 | 22.4 |
+| SQuAD | **e5-small** | **sent3_ov1** | **0.913** | **0.913** | **0.819** | 2,427 | 22.2 |
+| HotpotQA | minilm | paragraph | 0.745 | 0.515 | 0.901 | 2,395 | 16.5 |
+| HotpotQA | bge-small | paragraph | 0.878 | 0.760 | 0.949 | 2,456 | 24.9 |
+| HotpotQA | **e5-small** | **char1000_ov0** | **0.882** | **0.765** | **0.958** | 2,322 | 25.4 |
 
 ## 3. `[REPORT 2]` — choice of *k* with and without neighbour expansion
 
-On SQuAD, raising *k* with `window = 0` dominates expansion at equal context: *k*=5/w=0 gives 91.3 % all-gold in 2,428 chars, beating *k*=3/w=1 (89.7 % in 2,605); *k*=10/w=0 (94.3 % in 4,895) beats *k*=5/w=1 (92.3 % in 4,172) and w=2 (92.3 % in 5,980) — `sent3_ov1` chunks already carry three overlapping sentences, so widening a hit adds fewer facts per character than fetching another top-ranked chunk. On HotpotQA expansion gives **+0.000 all-gold at every *k*** for 2–3 % more characters (≈92 % of documents are single chunks). **Choice: *k*=5 (SQuAD), *k*=10 (HotpotQA), `window = 0`.**
+On SQuAD, raising *k* with `window = 0` dominates expansion at equal context: *k*=5/w=0 gives 91.3 % all-gold in 2,428 chars, beating *k*=3/w=1 (90.0 % in 2,611); *k*=10/w=0 (94.7 % in 4,885) beats *k*=5/w=1 (92.3 % in 4,179) and w=2 (92.3 % in 5,986) — `sent3_ov1` chunks already carry three overlapping sentences, so widening a hit adds fewer facts per character than fetching another top-ranked chunk. On HotpotQA expansion gives **+0.000 all-gold at every *k*** for ≤3 % more characters (92 % of documents are a single chunk). **Choice: *k*=5 (SQuAD), *k*=10 (HotpotQA), `window = 0`.**
 
 <!-- sources: k_neighbor_grid.csv -->
 
 | Dataset | k | w=0 | w=1 | w=2 |
 | :--- | ---: | :--- | :--- | :--- |
-| SQuAD | 3 | 88.7/1,446 | 89.7/2,605 | 90.0/3,812 |
-| SQuAD | 5 | **91.3/2,428** | 92.3/4,172 | 92.3/5,980 |
-| SQuAD | 10 | 94.3/4,895 | 94.7/7,842 | 95.0/10,974 |
+| SQuAD | 3 | 89.0/1,447 | 90.0/2,611 | 90.3/3,818 |
+| SQuAD | 5 | **91.3/2,428** | 92.3/4,179 | 92.3/5,986 |
+| SQuAD | 10 | 94.7/4,885 | 95.0/7,846 | 95.3/10,996 |
 | HotpotQA | 3 | 63.0/1,307 | 63.0/1,322 | 63.0/1,322 |
-| HotpotQA | 5 | 76.5/2,322 | 76.5/2,369 | 76.5/2,372 |
-| HotpotQA | 10 | 86.5/4,988 | 86.5/5,102 | 86.5/5,105 |
+| HotpotQA | 5 | 76.5/2,321 | 76.5/2,369 | 76.5/2,371 |
+| HotpotQA | 10 | 86.5/4,993 | 86.5/5,106 | 86.5/5,109 |
 
-*(all-gold % / ctx chars; HotpotQA k=20 reaches 91.0 % at 10,451 chars)*
+*(all-gold % / ctx chars; HotpotQA k=20 reaches 91.0 % at 10,457 chars)*
 
 ## 4. `[REPORT 3]` — the dense QA sweep and the QA-side choice of *k*
 
@@ -83,10 +87,12 @@ On SQuAD F1 peaks at *k*=5 and **falls** at *k*=10 although all-gold keeps risin
 | hotpot/closed_book | 19.72 | 15.50 | — | — | 73.6 | 205 | 0.053 |
 | hotpot/dense_k10 | 51.44 | 41.00 | 86.50 | 25.93 | 1,403.7 | 666 | 1.792 |
 | hotpot/rerank_n25_k10 | 47.83 | 38.00 | 87.00 | 23.08 | 1,403.9 | 965 | 1.890 |
+| hotpot/rewrite_k10 | 49.79 | 39.00 | 82.50 | 20.00 | 1,538.9 | 1,532 | 1.946 |
+| hotpot/bm25_k10 | 44.41 | 34.50 | 72.50 | 16.36 | 1,426.5 | 979 | 1.888 |
 | hotpot/hybrid_k10 | **51.48** | **42.50** | 84.00 | 21.88 | 1,414.1 | 936 | 1.875 |
 | hotpot/oracle | 70.75 | 61.00 | 100* | — | 315.4 | 285 | 0.249 |
 
-*\*The oracle context is the gold evidence by construction: all-gold 100 %, no `Acc | miss` stratum.*
+*\*The oracle context is the gold evidence by construction: all-gold 100 %, no `Acc | miss` stratum.* The Task-6 control `hotpot/dense_k4` is missing from this table because the export cell runs before the Task-6 cells: it is only in `role_b_task6_summary.csv` (§8).
 
 ## 6. `[REPORT 5]` — error analysis and estimated error shares
 
@@ -146,7 +152,7 @@ Dilution dominates: −7.6 pp (SQuAD) and −18.8 pp (HotpotQA) from *n*=0 to *n
 
 **Success trace** (`iterative_r3_k3`, qid `5ac3e0f7554299194317388b`, bridge): *"Which actor does American Beauty and American Beauty have in common?"*, gold *Kevin Spacey*. Round 1 retrieved *American Beauty (1999 film)*, *American Beauty (1927 film)*, *List of accolades…* — 1 of 2 evidence groups, notes already mentioning Kevin Spacey. Round 2 asked for the film's other actors and retrieved the soundtrack, completing **both** groups → *Kevin Spacey*.
 
-**Failure trace** (`iterative_r3_k3`, qid `5ae382ee5542992e3233c430`, bridge): *"The Prussian General Carl von Clausewitz is associated with what type of realism?"*, gold *Classical realism (international relations)*, prediction *"Political-military realism"*. Round 1 retrieved *Carl von Clausewitz*, *Absolute war*, *On War*; the notes committed to political-military realism and rounds 2–3 re-retrieved the same titles under narrower questions. *Classical realism* was never fetched (1/2 groups throughout): the loop amplified its own first-hop commitment.
+**Failure trace** (`iterative_r3_k3`, qid `5ae382ee5542992e3233c430`, bridge): *"The Prussian General Carl von Clausewitz is associated with what type of realism?"*, gold answer *"Modern thinkers associated with classical realism are Carl von Clausewitz"*, prediction *"Political-military realism"*. The two gold passages are the articles *Carl von Clausewitz* and *Classical realism (international relations)*; round 1 retrieved *Carl von Clausewitz*, *Absolute war*, *On War*, so the article *Classical realism (international relations)* was never fetched (1/2 groups throughout). The notes committed to political-military realism and rounds 2–3 re-retrieved the same titles under narrower questions: the loop amplified its own first-hop commitment.
 
 <!-- sources: role_b_task6_summary.csv, by_qtype.csv, multihop_traces.json -->
 

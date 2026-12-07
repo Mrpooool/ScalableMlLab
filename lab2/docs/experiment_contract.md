@@ -118,6 +118,7 @@
 - `lab2/configs/chosen_retrieval.json`：角色 A 冻结的 `CHOSEN` 配置（每数据集最优 `chunker`、`embedder`、推荐检索 `k`/`window` 及理由摘要）。
 - `lab2/results/retrieval_grid.csv`：Task 3 的 36 组 chunker × embedder 网格全量表 + `prefix_ablation.csv`（有无 prefix 实测）。
 - `lab2/results/k_neighbor_grid.csv`：Task 3 的 `k × window` 网格表。
+- **Task-3 三张表的数值口径**：`retrieval_grid.csv`、`prefix_ablation.csv`、`k_neighbor_grid.csv` 由已执行 notebook（`lab2/notebooks/lab2_submission.ipynb`）自身打印的结果回写，只保留打印精度（网格与 `k × window` 3 位小数，prefix 表 4 位小数），重建脚本见 `lab2/scripts/regenerate_task3_csvs.py`；notebook 未打印的列（`prefix_ablation.csv` 的 `recall@1/3/10/20`、`all@1/3/10/20`、`ctx_chars@5`，以及 `k_neighbor_grid.csv` 中 HotpotQA 的 `recall` 列）沿用同一份代码的早期导出，并与 `systems_summary.csv` 同批次实测的 `ret recall` 一致。
 - `lab2/results/systems_summary.csv` & `lab2/results/systems_summary.json`：Task 4/5/6 所有主系统汇总表（含 EM/F1/Acc、ret recall/all-gold、条件准确率、E2E、ctx chars、tokens/q、batched s/q、GPU-h、p50/p95 latency 及运行环境元数据）。
 - `lab2/results/long_context_ablation.csv`：Task 5.3 长上下文（`n_distractors × position`）结果表。
 - `lab2/results/by_qtype.csv`：Task 6 的 HotpotQA `bridge` vs `comparison` 拆分表。
