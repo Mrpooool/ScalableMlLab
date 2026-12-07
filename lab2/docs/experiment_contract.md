@@ -1,8 +1,14 @@
-# Lab 2 实验协议契约（v1.0 — Draft for Team Alignment）
+# Lab 2 实验协议契约（v1.0 — Frozen）
 
-状态：**v1.0 待三人确认后冻结**（已逐 Cell 对齐官方模板 [ID2223_Lab_Session_3.ipynb](../notebooks/ID2223_Lab_Session_3.ipynb) 与作业要求 [Lab Assignment 2.md](../../Lab%20Assignment%202.md)）
+状态：**v1.0 已冻结**（已逐 Cell 对齐官方模板 [ID2223_Lab_Session_3.ipynb](../notebooks/ID2223_Lab_Session_3.ipynb) 与作业要求 [Lab Assignment 2.md](../../Lab%20Assignment%202.md)）
 
-更新：2026-12-02
+更新：2026-12-07
+
+| 角色 | 负责任务 | Git 身份 | 报告署名 |
+| :---: | :--- | :--- | :--- |
+| A | Task 1–3（分块 / 向量库 / 检索评测） | `Muyang Huang <muyang@kth.se>` | Muyang Huang |
+| B | Task 4 & 6（QA 系统 / 多跳迭代检索） | `aserlia <aserlia123@gmail.com>` | 见 Lab 1 报告作者列表（`lab1/docs/lab1_report_concise.md`：Muyang Huang, Xinyang Li, Jiahui Chen），提交前需确认 B 的署名 |
+| C | Task 5（评测 / 错例 / 双消融）+ 提交版 Notebook 与报告统稿 | `Xinyang Li <lixinyang411@gmail.com>` | Xinyang Li |
 
 本契约确保角色 A / B / C 在**相同数据集切片、相同随机种子、相同模型与 Prompt 口径、相同系统命名与落盘格式**下并行开发，并保证所有模块可直接无缝接入官方 Notebook 在 **Google Colab T4** 上从头到尾一键复现。
 
@@ -70,7 +76,7 @@
 | `lab2/src/indexing.py` | 角色 A | Task 2 & 3 (Cell 12–13, 23) | `Embedder`, `Index`, `build_index(name, docs, chunker, embedder, add_title=True, chroma_client=...)`, `dense_retrieve(index, queries, k)`, `expand_with_neighbors(index, hits, window=1)` |
 | `lab2/src/retrieval.py` | 角色 B | Task 4 (Cell 34, 37, 39, 41) | `rrf(rankings, k, c=60)`, `BM25Index`, `make_dense_retriever(...)`, `rerank(queries, candidates, k, reranker=...)`, `make_rerank_retriever(...)`, `make_rewrite_retriever(...)`, `make_hybrid_retriever(...)` |
 | `lab2/src/multihop.py` | 角色 B | Task 6 (Cell 53–54, 56) | `FIRST_QUERY_PROMPT`, `HOP_PROMPT`, `FINAL_PROMPT`, `parse_fields`, `add_unique`, `iterative_rag_system(retrieve_texts, chat_fn, k=3, n_rounds=3)` |
-| `lab2/src/evaluation.py` | 角色 C | Task 3 & 5 (Cell 16, 29–30, 46, 49–50) | `retrieval_metrics`, `normalize_answer`, `exact_match`, `f1_score`, `lenient_match`, `make_long_context_retriever(index, oracle_fn, n_distractors, position)`, `summarize_results`, `by_qtype`, `export_error_cases` |
+| `lab2/src/evaluation.py` | 角色 C | Task 5 (Cell 45, 48, 51, 52 + 导出 Cell 53) | `ERROR_CATEGORIES`, `overlaps_gold(chunk, question)`, `oracle_passages(question, docs)`, `make_long_context_retriever(index, oracle_fn, n_distractors, position, *, retrieve_fn=None, depth=30)`, `classify_error(row, oracle_acc=None)`, `collect_error_cases(rows, questions_by_id, oracle_acc_by_qid=None)`, `estimate_error_mix(summary_row)`, `error_mix_counts(cases)`, `export_error_cases(path, cases)` |
 | `lab2/src/io_utils.py` | 角色 A/C | 公共落盘 | 原子写 JSON/CSV、自动采集环境元信息（`device_name`, `llm_backend`, `git_commit`, `timestamp_utc`） |
 
 ### 关键实现边界（防踩坑约定）
@@ -80,6 +86,9 @@
 4. **`expand_with_neighbors`**：对每个 hit 取同文档 `chunk_idx` 在 `[idx - window, idx + window]` 内的首尾 `start`/`end`；同一文档中区间有重叠（`s <= prev_e`）时合并为一个连续片段；输出保持**首次命中的排序顺序**；每个返回 dict 包含 `id`, `doc_id`, `title`, `start`, `end`, `text`（`doc.text[start:end]`）。
 5. **`rrf(rankings, k, c=60)`**：按 1-based 排名累加 `1.0 / (c + rank)`，按 chunk `id` 去重，降序返回前 `k` 个 chunk 副本（更新 `'score'` 为 RRF 分数）。
 6. **`iterative_rag_system`**：每一轮（第 1 轮首查询、中间轮更新笔记+下轮查询、最终作答）必须对**全部问题做单次 batched `chat()` 调用**；若 `parse_fields` 解析不到 `NEXT QUERY`，回退使用原问题或清理后的首行防止空查询崩溃；每轮将去重后的 chunks 通过 `add_unique` 累加至 `contexts[i]`，同时在 `traces[i]` 记录每轮 `{round, query, retrieved_titles, notes}`。
+7. **`make_long_context_retriever`**（Task 5.3）：上下文 = 该题的 oracle 金标段落 + `n_distractors` 个**非金标** dense 命中（按 `dense_retrieve(index, queries, depth=30)` 的排名顺序取，跳过任何与 `question.gold` 重叠的 chunk）；金标整体置于 `start` / `middle`（`distractors[:len//2] + gold + distractors[len//2:]`）/ `end`；`n_distractors = 0` 时只跑 `start` 一档（三种位置等价）。运行中若 `TRUNCATIONS["contexts"]` 非零，必须在报告注明最大无截断 `n`。
+8. **错例分类规则**（Task 5.2，`classify_error`）：`acc == 1` → `correct`；否则 `f1 >= 0.5` → `evaluation_artefact`；否则 `ret_all == 0` → `retrieval_error`；否则若 oracle 系统答对该题 → `long_context_error`；否则 → `reasoning_error`。错误占比用条件准确率估算：`retrieval_share = (1 - ret_all) * (1 - Acc|miss) / total`，`reader_share = ret_all * (1 - Acc|all-gold hit) / total`。
+9. **Notebook 内联同步**：`lab2/src/evaluation.py` 为可单测的规范实现；提交版 Notebook 的 Cell 45 / 48 / 51 / 52 / 53 内联同一逻辑（Colab 上不依赖仓库 checkout），`lab2/tests/test_role_c.py` 断言两处行为一致。
 
 ---
 

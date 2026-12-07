@@ -105,7 +105,13 @@ def test_notebook_role_b_cells_run_and_export_real_schema_with_fake_models(tmp_p
                CHOSEN={}, LLM_NAME="fake", LLM_BACKEND="fake", SEED=42, dense_retrieve=fake_search)
     notebook = Path(__file__).resolve().parents[1] / "notebooks" / "ID2223_Lab_Session_3.ipynb"
     cells = json.loads(notebook.read_text(encoding="utf-8"))["cells"]
-    selected = (16, 31, 32, 34, 36, 39, 41, 43, 45, 51, 55, 56, 57, 58, 60, 62)
+    # Cells owned by role B: the shared harness (16, 31, 32), the Task 4 systems
+    # (34 closed book, 36 dense, 39 re-ranking, 41 rewriting, 43 hybrid/BM25) and the
+    # Task 6 cells (56 iterative retrieval, 57 task-6 runs, 58 task-6 summary,
+    # 59 by-qtype breakdown, 61 export, 63 final summary).
+    # Cells 45, 48, 51, 52 and 53 are role C's (Task 5) and are exercised by
+    # lab2/tests/test_role_c.py instead.
+    selected = (16, 31, 32, 34, 36, 39, 41, 43, 56, 57, 58, 59, 61, 63)
     for i in selected:
         code = "".join(cells[i]["source"]).replace("ROLE_B_SMOKE = False", "ROLE_B_SMOKE = True")
         exec(compile(code, f"notebook-cell-{i}", "exec"), env)

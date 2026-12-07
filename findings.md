@@ -46,3 +46,23 @@ Lab 1 历史发现已归档至 [docs/planning_archive/lab1_findings.md](docs/pla
    - 对比基线时，若多跳设定 `n_rounds=3, k=3`（最多去重 9 个 chunk），除了对比主 `K`（如 `k=5`）外，还应对比同块数单跳 RAG（如 `k=9` 或 `k=10`）以直接回答 `[REPORT 7]`。
 7. **报告篇幅约束**：
    - 本次报告严格限制 **[3–5] 页**（比 Lab 1 紧凑很多），因此图表要少而精（建议 3–4 张高信息密度复合图 + 紧凑汇总表），每个 `[REPORT n]` 紧扣问题直接给数字和归因。
+
+---
+
+## 3. 角色 C 实测记录（2026-12-07，Colab Tesla T4）
+
+### 3.1 无浏览器跑 Colab 的可行路径
+- `google-colab-cli`（`.venv/bin/colab`）可直接建 T4 会话并执行代码：`colab new --gpu T4 --session <name>` → `colab install <pkgs>` → `colab restart-kernel` → `colab exec --session <name> --timeout <s>`（**默认静默 30 s 即失败，长任务必须显式给 `--timeout`**）→ `colab upload/download`（**只支持单文件**，目录需先在 VM 内 `shutil.make_archive` 再下载）。
+- Notebook 端到端执行：在 VM 内用 `nbclient.NotebookClient` 顺序跑全部 code cell（`timeout=14400`），进程用 `subprocess.Popen(..., start_new_session=True)` 脱离 CLI 连接，避免连接中断杀掉任务；进度靠 monkeypatch `NotebookClient.async_execute_cell`（**不是 `execute_cell`**，后者不会被 `execute()` 调用）写入 `/content/run.log`。
+- 依赖装好后 Cell 2 的 `!pip install` 会全部报 "already satisfied"，无需中途重启内核，可一次性跑完 37 个 code cell（本轮约 2 h 45 min）。
+
+### 3.2 本轮修掉的两个真 bug（都会污染 Task 5 结论）
+1. **`make_long_context_retriever` 的 `n_distractors = 0`**：原实现「先 append 再判断 `len == n`」，`n=0` 时永远不 break，导致 **oracle-only 基线塞进了全部 distractor**。修复为「先判断 `len >= n` 再 append」。`lab2/src/evaluation.py` 与 Notebook Cell 52 两份都改；单测对模块与内联各做了漂移守卫。修复后 `ablation_lc_n0_start` 与 `oracle` 行逐位一致（EM 0.657 / F1 0.795 / Acc 0.740），可作为自检。
+2. **导出 Cell 的系统名解析**：`ablation_lc_n{n}_{pos}` 去掉前缀后是 `["n0", "start"]`，原代码取 `parts[1]`/`parts[2]` 会 `IndexError`；改为 `parts[0].lstrip("n")` / `parts[1]`。
+3. **Cell 顺序依赖**：Task 5.2 的错例分类需要 oracle 结果，而官方 oracle Cell 排在 7.3（错例分析之后）。把 oracle 的运行与 `measure_latency` 一起放进 Task 5.1（Cell 45，本就需要 oracle 的延迟），Cell 51 改为只展示 oracle 行。
+
+### 3.3 Task 5 实测结论（供报告引用）
+- **Reader vs 检索损失**（Acc）：SQuAD `closed_book` 0.107 → 最佳 RAG 0.693 → `oracle` 0.740，即 RAG 相对无检索 +58.6 pp、oracle 相对最佳 RAG 仅 +4.7 pp（检索侧剩余损失）；HotpotQA 0.155 → 0.425 → 0.610，即 +27.0 pp 与 +18.5 pp。多跳数据集的检索侧剩余损失约为单跳的 4 倍。
+- **长上下文消融（26 组，0 截断）**：准确率随 `n_distractors` 总体下降（HotpotQA `n=0` 0.610 → `n=15` start/middle/end 0.430/0.380/0.455；SQuAD 0.740 → 0.663/0.640/0.690，仅 `end` 档在 `n=15` 比 `n=10` 回升 0.7 pp）。**`middle` 在 8 个非零档位中有 7 个是最差位置**（HotpotQA 全部 4 档；SQuAD 除 `n=2` 由 `start` 略低 1.0 pp 外），`end` 在全部 8 档都优于 `middle`。结论是「稀释 + lost-in-the-middle」叠加，而非单纯变长。
+- **错误占比**：SQuAD 检索侧 8.7% / 阅读侧 91.3%；HotpotQA 检索侧 21.7% / 阅读侧 78.3%。即使 all-gold 命中，HotpotQA 的条件准确率仍明显低于 SQuAD，说明瓶颈在阅读与推理而非检索。
+- **复现性**：本次重跑角色 B 的 18 个 Task 4 系统，F1 / Acc / all-gold 与其提交版本最大绝对偏差 0.005（vLLM 批处理非确定性），可接受；报告统一采用本次 Executed Notebook 的数值。

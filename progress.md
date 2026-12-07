@@ -1,6 +1,21 @@
 # 项目进度（Lab 2）
 
-更新：2026-12-02。Lab 1 已合入 `main` 分支，其规划与历史进度已归档至 [docs/planning_archive/lab1_progress.md](docs/planning_archive/lab1_progress.md)。
+更新：2026-12-07。Lab 1 已合入 `main` 分支，其规划与历史进度已归档至 [docs/planning_archive/lab1_progress.md](docs/planning_archive/lab1_progress.md)。
+
+## 2026-12-07：Phase 3 收口 + Phase 4 端到端 T4 复现 — 角色 C
+
+- **合入角色 B**：`git merge --ff-only origin/feat/lab2-role-b`（`244e5b9`），Task 4 / Task 6 实现、结果与 `role_b_notes.md` 进入 `main`；角色 A 的 `[REPORT 1]`/`[REPORT 2]` 与冻结 `CHOSEN` 保持不变。
+- **角色 C 实现**：[lab2/src/evaluation.py](lab2/src/evaluation.py)（`overlaps_gold`、`oracle_passages`、`make_long_context_retriever`、`classify_error`、`collect_error_cases`、`estimate_error_mix`、`error_mix_counts`、`export_error_cases`）并内联进 Notebook Cell 45 / 48 / 51 / 52 + 新增导出 Cell 53；`lab2/tests/test_role_c.py` 断言导出 schema 与「内联 == 模块」漂移守卫，本地 `pytest lab2/tests -q` → **28 passed, 24 subtests passed**。
+- **契约冻结**：[lab2/docs/experiment_contract.md](lab2/docs/experiment_contract.md) v1.0 冻结，补齐角色 C 的接口行、long-context 构造规则、错例分类规则与误差占比公式。
+- **Colab T4 端到端实测**（`colab` CLI 会话 + nbclient 顺序执行 37 个 code cell，约 2 h 45 min，Tesla T4）：
+  - **0 报错 / 0 `NotImplementedError` / 0 上下文截断**；Executed Notebook 回收为 [lab2/notebooks/lab2_submission.ipynb](lab2/notebooks/lab2_submission.ipynb)。
+  - **Task 5.1**（[systems_summary.csv](lab2/results/systems_summary.csv)，20 个主系统）：`squad/oracle` F1 **0.795** / Acc **0.740** / p50 **257 ms**；`hotpot/oracle` F1 **0.708** / Acc **0.610** / p50 **285 ms**；最佳主系统 `squad/rerank_n25_k5`（F1 0.734、Acc 0.693、all-gold 0.960、p50 466 ms）与 `hotpot/hybrid_k10`（F1 0.515、Acc 0.425、all-gold 0.840、p50 936 ms）。
+  - **Task 5.2**（[error_cases.json](lab2/results/error_cases.json)）：4 类错误全覆盖（artefact 48 / retrieval 30 / long-context 45 / reasoning 84）；占比估算 SQuAD 检索 **8.7%** vs 阅读 **91.3%**，HotpotQA 检索 **21.7%** vs 阅读 **78.3%**。
+  - **Task 5.3**（[long_context_ablation.csv](lab2/results/long_context_ablation.csv)，26 组）：`n=0` 与 oracle 逐位一致（验证 `n_distractors=0` 修复）；准确率随 `n` 单调下降且 **`middle` 恒为最差位置**（HotpotQA `n=15`：start 0.430 / middle 0.380 / end 0.455；SQuAD `n=15`：0.663 / 0.640 / 0.690）；最大上下文 8,810 chars，**未触及 `MAX_CONTEXT_CHARS = 16000`**。
+- **复现一致性**：本次重跑的角色 B 数字与角色 B 提交版本最大绝对偏差 **0.005**（vLLM 批处理非确定性），报告统一采用本次 Executed Notebook 的数值。
+- **验证边界**：本地环境无 torch/chromadb/vllm，仅跑单元测试；所有报告数值均来自上述 T4 实测产物。
+- **报告**：[lab2/docs/lab2_report.md](lab2/docs/lab2_report.md)（英文，1,726 词正文 + 10 表 + 1 图，覆盖 `[REPORT 1]`–`[REPORT 7]`）；角色 C 笔记见 [lab2/docs/role_c_notes.md](lab2/docs/role_c_notes.md)。
+- **验证**：`pytest lab2/tests -q` → 28 passed, 24 subtests passed；`git diff --check` clean；`lab2/notebooks/lab2_submission.ipynb` 为 T4 端到端执行版（0 报错）。
 
 ## 2026-12-02：Phase 2 完成 — 角色 A 在 Colab Tesla T4 实测 Tasks 1–3、冻结配置与初稿
 
